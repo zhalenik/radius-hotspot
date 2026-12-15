@@ -8,7 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.utils import timezone
 from django.db import transaction
 from .access import *
-from .channels import matches,request_call,consume_call
+from .channels import matches,request_call,consume_call,call_token
 from datetime import datetime,timezone as utc_zone
 from .models import *
 
@@ -94,7 +94,7 @@ def join(request):
     pending=request.session.get('pending')
     challenge=request.session.get('challenge')
     info=dict(site=site,style=site.theme,closed=not site.lifetime(),policy=policy,number='',
-              schedule=schedule(site),calls=cfg.CALLS,messages_on=site.messages_enabled)
+              schedule=schedule(site),calls=bool(call_token(site)),messages_on=site.messages_enabled)
     if info['closed']:return render(request,'join.html',info)
     if request.method=='GET' and not pending:
         b=Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),mac=device,
@@ -137,7 +137,7 @@ def join(request):
                 return complete(kind)
             if pending:
                 mode=p.get('method')
-                if mode=='call' and cfg.CALLS:
+                if mode=='call' and info['calls']:
                     ch=request_call(number,scope,device,site)
                     kind='call'
                 elif mode=='message' and site.messages_enabled:
@@ -152,7 +152,7 @@ def join(request):
             reserved=Customer.objects.filter(site=site,phone=number,pilot=True).exists()
             if reserved and not (internal(request) and pilot(site)):
                 raise ValueError('Этот номер зарезервирован. Введите свой номер телефона.')
-            if not reserved and not cfg.CALLS and not (site.messages_enabled and (cfg.SMS or site.delivery=='service')):
+            if not reserved and not info['calls'] and not (site.messages_enabled and (cfg.SMS or site.delivery=='service')):
                 raise ValueError('Отправка SMS выключена. Обратитесь к администратору.')
             request.session['pending']=[number,policy.pk,timezone.now().timestamp()]
             if reserved:return complete('test')
@@ -179,7 +179,7 @@ def docs(request):
 def welcome(request):
     site=Site.objects.filter(pk=request.session.get('connected')).first()
     if not site and internal(request):site=Site.objects.filter(nas=cfg.PILOT_NAS).first()
-    return render(request,'note.html',{'site':site,'message':'Вы в сети'})
+    return render(request,'note.html',{'site':site,'message':'Вы подключены'})
 
 @require_POST
 def leave(request):

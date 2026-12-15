@@ -1,5 +1,5 @@
 """Server-side verification. Only the branch selected for this site may be used."""
-import base64, hmac, re, json, secrets
+import base64, hmac, re, json
 from datetime import timedelta
 import requests
 from cryptography.fernet import Fernet, InvalidToken
@@ -44,8 +44,24 @@ def permissions(branch,token):
         if status==403:return False
         raise ValueError('Проверьте токен или повторите подключение позже.')
     lookup,delivery=check('clients/lookup'),check('codes/chatpush')
-    if not lookup and not delivery:raise ValueError('У токена нет прав поиска клиентов и рассылки.')
-    return lookup,delivery
+    calls=post('calls/verify',{},token,4).status_code==400
+    if not lookup and not delivery and not calls:raise ValueError('У токена нет прав на подтверждение или поиск клиентов.')
+    return lookup,delivery,calls
+
+def update_call_status():
+    # A probe contains neither phone nor callback address and cannot create a request.
+    if not cfg.GATEBOT_TOKEN or cfg.CALLS:return
+    try:status=post('calls/verify',{},cfg.GATEBOT_TOKEN,4).status_code
+    except ValueError:return
+    if status in (400,401,403,404):
+        Retention.objects.filter(pk=1).update(calls_ready=status==400)
+
+def call_token(site):
+    if cfg.CALLS or Retention.objects.filter(pk=1,calls_ready=True).exists():
+        return cfg.GATEBOT_TOKEN
+    if site.integration_id and selected(site).allows_calls:
+        return credential(selected(site))
+    return ''
 
 def template(value,label):
     text=value.strip()
@@ -88,10 +104,11 @@ def call_secret(key):
     return digest('incoming-call-v1',key)
 
 def request_call(number,scope,remote,site):
-    if not cfg.CALLS:raise ValueError('Звонки временно недоступны.')
+    token=call_token(site)
+    if not token:raise ValueError('Звонки временно недоступны.')
     ch=reserve('call',number,scope,remote,site)
     r=post('calls/verify',{'phone':number,'reference':ch.key,'webhook_secret':call_secret(ch.key),
-        'webhook_url':f'https://{cfg.PUBLIC_HOST}/callback/call/{ch.key}/'},cfg.GATEBOT_TOKEN)
+        'webhook_url':f'https://{cfg.PUBLIC_HOST}/callback/call/{ch.key}/'},token)
     if r.status_code==409:raise ValueError('Для номера уже ожидается звонок. Повторите через две минуты.')
     try:
         if r.status_code!=202:raise ValueError()

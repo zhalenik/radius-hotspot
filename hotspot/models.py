@@ -35,6 +35,7 @@ class Retention(m.Model):
     events=m.PositiveIntegerField('Финансовые события, дней',default=90)
     bindings=m.PositiveIntegerField('Истёкшие привязки, дней',default=1)
     challenges=m.PositiveIntegerField('События отправки, дней',default=1)
+    calls_ready=m.BooleanField(default=False,editable=False)
     pilot=m.BooleanField('Разрешить тестовую запись в домашнем контуре',default=False)
     class Meta:verbose_name_plural='Сроки хранения и пилот'
     def __str__(self):return 'Общие параметры'
@@ -90,6 +91,7 @@ class Integration(m.Model):
     provider=m.CharField(max_length=24,default='gatebot')
     branch=m.PositiveBigIntegerField()
     credential=m.BinaryField(editable=False)
+    allows_calls=m.BooleanField(default=False)
     allows_lookup=m.BooleanField(default=False)
     allows_delivery=m.BooleanField(default=False)
     class Meta:
@@ -128,6 +130,7 @@ class Grant(m.Model):
     class Meta:verbose_name_plural='Разрешения'
 
 class Visit(m.Model):
+    accepted_at=m.DateTimeField(null=True)
     policy=m.ForeignKey(Policy,on_delete=m.PROTECT,null=True,editable=False)
     site=m.ForeignKey(Site,on_delete=m.PROTECT)
     customer=m.ForeignKey(Customer,on_delete=m.SET_NULL,null=True)

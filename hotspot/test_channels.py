@@ -99,6 +99,24 @@ class VerificationTests(TestCase):
         self.assertContains(self.join(),'/login#')
         self.join()
         self.assertEqual(Grant.objects.get().method,'call')
+    @override_settings(CALLS=False)
+    def test_calls_can_use_branch_permission(self):
+        self.link()
+        self.enter()
+        self.assertContains(self.client.get('/join/',**self.h),'Подтвердить звонком')
+        with patch('hotspot.channels.post',return_value=Mock(status_code=503)) as post:
+            self.join(method='call')
+            self.assertEqual(post.call_args.args[2],self.secret)
+
+    @override_settings(CALLS=False)
+    def test_refresh_permission(self):
+        from .channels import update_call_status,call_token
+        for status,ready in [(403,False),(400,True),(429,True),(403,False)]:
+            with patch('hotspot.channels.post',return_value=Mock(status_code=status)) as post:
+                update_call_status()
+                self.assertEqual(post.call_args.args[1],{})
+                self.assertEqual(bool(call_token(self.site)),ready)
+
     def test_documents(self):
         creds=dict(username='owner',password='random-unit',version=self.p.pk)
         self.assertEqual(self.client.post('/login/',creds).status_code,200)

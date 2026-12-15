@@ -123,7 +123,7 @@ def accounting(site,d):
     uptime=n('seconds')
     ip=d.get('ip') or g.ip
     v,created=Visit.objects.get_or_create(site=site,sid=d['sid'],token=g.token,defaults=dict(
-        customer=dev.customer,policy=g.policy or dev.customer.document,ip=ip,mac=dev.mac,method=g.method,start=now-timedelta(seconds=uptime),last=now))
+        customer=dev.customer,accepted_at=g.accepted_at,policy=g.policy or dev.customer.document,ip=ip,mac=dev.mac,method=g.method,start=now-timedelta(seconds=uptime),last=now))
     if v.end and not v.estimated:return
     if kind=='Start':
         if v.started:return

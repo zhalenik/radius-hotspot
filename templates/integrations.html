@@ -7,14 +7,14 @@
 <p>Можно подключить несколько филиалов. Для каждого укажите его ID и API-токен. Чтобы заменить токен, снова введите тот же ID.</p>
 {% for link in site.connections.all %}
 <form method="post" class="branch">{% csrf_token %}<strong>Филиал № {{link.branch}}</strong>
-<p>{% if link.allows_delivery %}Рассылка{% endif %}{% if link.allows_lookup %} · Поиск клиентов{% endif %}</p>
+<p>{% if link.allows_delivery %}Рассылка{% endif %}{% if link.allows_lookup %} · Поиск клиентов{% endif %}{% if link.allows_calls %} · Звонки{% endif %}</p>
 <input name="remove" type="hidden" value="{{link.pk}}"><button class="light" name="action" value="remove">Отключить филиал</button></form>{% endfor %}
 <form method="post" class="stack">{% csrf_token %}<label>ID филиала<input name="branch" inputmode="numeric" pattern="[0-9]{1,18}" required></label>
 <label>API-токен<input name="secret" type="password" maxlength="512" autocomplete="new-password" required></label>
 <button name="action" value="connect">Подключить GateBot</button></form>
 </section>
 <section class="panel"><h2>Подтверждение номера</h2>
-<p>{% if calls %}Гости могут подтвердить номер звонком. Отключите сообщения, чтобы оставить только звонки.{% else %}Звонки пока недоступны. Оставьте подтверждение сообщением включённым.{% endif %}</p>
+<p>{% if calls %}Гости могут подтвердить номер звонком. Отключите сообщения, чтобы оставить только звонки.{% else %}Звонки пока недоступны. Подключите токен с правом подтверждения звонком. До этого оставьте сообщения включёнными.{% endif %}</p>
 <form class="stack" id="channels" data-point="{{site.label}}" method="post">{% csrf_token %}
 {% if site.connections.exists %}
 <label>Филиал GateBot<select name="connection"><option value="">Не использовать</option>{% for link in site.connections.all %}<option value="{{link.pk}}" {% if link.pk == site.integration_id %}selected{% endif %} data-delivery="{{link.allows_delivery|yesno:'1,0'}}" data-lookup="{{link.allows_lookup|yesno:'1,0'}}">№ {{link.branch}}</option>{% endfor %}</select></label>

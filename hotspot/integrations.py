@@ -11,7 +11,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from .access import current_policy
 from .models import Acceptance,Integration
 from .reports import sites
-from .channels import permissions,template,vault
+from .channels import permissions,template,vault,call_token
 
 class ConsentLogin(AuthenticationForm):
     privacy=forms.BooleanField()
@@ -41,12 +41,12 @@ def save(user,point,p):
     if action=='connect':
         branch=as_number(p.get('branch',''))
         token=p.get('secret','').strip()
-        lookup,delivery=permissions(branch,token)
+        lookup,delivery,calls=permissions(branch,token)
     with transaction.atomic():
         site=get_object_or_404(sites(user).select_for_update(),pk=point.pk)
         if action=='connect':
             link,_=Integration.objects.update_or_create(site=site,branch=branch,provider='gatebot',
-                defaults=dict(credential=vault().encrypt(token.encode()),allows_lookup=lookup,allows_delivery=delivery))
+                defaults=dict(credential=vault().encrypt(token.encode()),allows_lookup=lookup,allows_delivery=delivery,allows_calls=calls))
             if not site.integration_id:site.integration=link
             if site.integration_id==link.pk:
                 if not lookup:site.auto_confirm=False
@@ -76,7 +76,7 @@ def save(user,point,p):
             template(site.message_template,site.label)
             notice='Изменения сохранены.'
         else:raise ValueError('Неизвестная операция.')
-        if not site.messages_enabled and not cfg.CALLS:
+        if not site.messages_enabled and not call_token(site):
             raise ValueError('Сначала включите звонки на сервере, чтобы гости не потеряли доступ. Для отключения интеграции сначала выберите SMS.')
         site.save(update_fields=['integration','delivery','auto_confirm','messages_enabled','message_template'])
         return notice
@@ -93,4 +93,4 @@ def manage(request,key=None):
             messages.success(request,save(request.user,site,request.POST))
             return redirect(request.path)
         except ValueError as exc:messages.error(request,str(exc))
-    return render(request,'integrations.html',dict(site=site,points=points,calls=cfg.CALLS))
+    return render(request,'integrations.html',dict(site=site,points=points,calls=bool(site and call_token(site))))
