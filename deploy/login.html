@@ -1,0 +1,17 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Вход в Wi-Fi</title></head>
+<body style="background:#eff4ed;color:#153a33;text-align:center;padding:24vh 15px;font:18px system-ui">
+<form id="portal" method="post" action="https://__HOST__/a/__SITE__/">
+<input type="hidden" name="mac" value="$(mac)"><input type="hidden" name="ip" value="$(ip)">
+<button style="padding:16px 31px;border:0;border-radius:20px;background:#d3fb76;font:inherit">Войти в Wi-Fi ↗</button>
+</form>
+<form id="hot" method="post" action="/login">
+<input type="hidden" name="username"><input type="hidden" name="password">
+<input type="hidden" name="dst" value="https://__HOST__/welcome/"><input type="hidden" name="popup" value="false"></form>
+<script>
+const pair=location.hash.slice(1).match(/^([a-f0-9]{24})\.([a-f0-9]{40})$/);
+if(pair){
+history.replaceState(null,"","/login");
+const f=document.querySelector("#hot");
+f.elements.username.value=pair[1];f.elements.password.value=pair[2];f.submit();
+}else if(!"$(error-esc)"){document.querySelector("#portal").submit()}
+</script>$(if error)<p>Вход не выполнен. Попробуйте снова.</p>$(endif)</body></html>

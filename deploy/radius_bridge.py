@@ -10,12 +10,17 @@ try:
     d={k:os.getenv(v,'').strip('"') for k,v in fields.items()}
     d['pass']=os.getenv('USER_PASSWORD','').strip('"')
     key=Path('/run/bridge.key').read_text().strip()
+    # Accounting-On/Off has no user. FreeRADIUS already verified the NAS.
+    if d['status'] in ('Accounting-On','Accounting-Off'):
+        sys.exit(0)
     req=urllib.request.Request('http://web:8000/radius/',data=json.dumps(d).encode(),
         headers={'Host':'web','X-Bridge':key,'Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=3) as r:ttl=json.load(r)['ttl']
     if not d['status']:
         if not 0<ttl<=604800:sys.exit(1)
         print('Session-Timeout := %d, Acct-Interim-Interval := 60'%ttl)
-except Exception:
-    print('Hotspot backend unavailable',file=sys.stderr)
+except Exception as error:
+    # No identifiers, packet data, credentials or URLs in errors.
+    absent=','.join(k for k in ('nas','source','user','mac','sid','status') if not d.get(k))
+    print('backend %s %s absent=%s'%(type(error).__name__,getattr(error,'code',0),absent))
     sys.exit(1)

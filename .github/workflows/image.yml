@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/login-action@v3
+        if: vars.PUBLISH_GHCR == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -34,6 +35,7 @@ jobs:
           gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Pilot ${GITHUB_SHA:0:12}" --notes "Linux amd64 · docker load -i hotspot.tar.gz"
           gh release upload "$tag" hotspot.tar.gz hotspot.tar.gz.sha256 --clobber
       - name: Publish the same build to GHCR
+        if: vars.PUBLISH_GHCR == 'true'
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/suite"
           docker push "$IMAGE:$GITHUB_SHA"
