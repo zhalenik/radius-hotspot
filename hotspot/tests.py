@@ -67,6 +67,20 @@ class TestAccess(TestCase):
         self.assertFalse(self.site.lifetime(datetime(2026,1,5,23,10,tzinfo=tz.utc)))
     def test_public_bridge(self):
         self.assertEqual(self.client.post('/radius/',{}).status_code,403)
+    def test_tunnel(self):
+        self.site.tunnel='10.245.91.2'
+        self.site.save()
+        g,_=issue(self.user,self.device,self.ip,'test')
+        data=dict(user=g.token,ip=self.ip,mac=self.device,nas=self.site.nas,source=self.site.tunnel)
+        data['pass']=ticket_secret(g.token)
+        def verify():return self.client.post('/radius/',data,content_type='application/json',HTTP_HOST='web',HTTP_X_BRIDGE='test')
+        self.assertEqual(verify().status_code,403)
+        self.user.pilot=False
+        self.user.save()
+        data['source']='10.245.91.3'
+        self.assertEqual(verify().status_code,403)
+        data['source']=self.site.tunnel
+        self.assertEqual(verify().status_code,200)
     def test_phone(self):
         for raw in ('89000000000','79000000000','9000000000','+7 (900) 000-00-00'):
             self.assertEqual(phone(raw),'+79000000000')

@@ -17,7 +17,9 @@ def radius(request):
         return HttpResponseForbidden()
     try:
         d=json.loads(request.body)
-        site=Site.objects.get(nas=d['nas'],source=d['source'])
+        from django.db.models import Q
+        if not d['source']:return HttpResponseForbidden()
+        site=Site.objects.get(Q(source=d['source'])|Q(tunnel=d['source']),nas=d['nas'])
         if d.get('status'):
             accounting(site,d)
             return JsonResponse({'ttl':0})

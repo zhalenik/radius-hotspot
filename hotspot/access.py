@@ -96,7 +96,7 @@ def authorize(site,d):
     g=Grant.objects.select_for_update().select_related('binding__customer').filter(
         token=d['user'],expires__gt=now,binding__customer__site=site,binding__revoked=False,binding__mac=mac(d['mac'])).first()
     if not g or (d.get('ip') and d['ip']!=g.ip):return 0
-    if g.binding.customer.pilot and not pilot(site):return 0
+    if g.binding.customer.pilot and (not pilot(site) or d.get('source',site.source)!=site.source):return 0
     if g.method=='return' and not recent(g.binding):return 0
     if not hmac.compare_digest(ticket_secret(g.token),d['pass']):return 0
     fingerprint=digest('radius',site.pk,d['user'],d.get('sid'),d['mac'],d.get('ip'))

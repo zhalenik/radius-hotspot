@@ -43,6 +43,7 @@ class Site(m.Model):
     owner=m.ForeignKey(User,null=True,blank=True,on_delete=m.PROTECT,verbose_name='Владелец')
     nas=m.CharField('NAS-Identifier',max_length=70,unique=True)
     source=m.GenericIPAddressField('Адрес клиента RADIUS',protocol='IPv4',unique=True)
+    tunnel=m.GenericIPAddressField('Адрес в WireGuard',protocol='IPv4',unique=True,null=True,blank=True)
     gateway=m.GenericIPAddressField('Шлюз гостя',protocol='IPv4',default='10.5.50.1')
     claim_hash=m.CharField(max_length=64,blank=True,editable=False)
     active=m.BooleanField('Разрешён доступ',default=True)
