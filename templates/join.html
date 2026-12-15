@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{{site.label}} · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css"><script defer src="/static/phone.js"></script></head>
+<title>{{site.label}} · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css?v={{ASSET_VERSION}}"><script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script></head>
 <body style="--ink:{{style.ink|default:'#143d34'}};--paper:{{style.paper|default:'#f6f5eb'}};--accent:{{style.accent|default:'#d5fa79'}};--radius:{% if style.radius == 0 %}0{% else %}{{style.radius|default:'22'}}{% endif %}px">
 <main class="{{style.layout}} {{style.font}}"><header><b><i>◉</i> <span id="brand">{{style.brand|default:site.label}}</span></b><span>Wi-Fi</span></header>
 <section class="banner {% if site.image %}photo{% endif %}" {% if style.hide_banner %}hidden{% endif %} {% if site.image %}style="background-position:{{style.align|default:'center'}} center;background-image:linear-gradient(90deg,#000a,transparent),url(/art/{{site.key}}/?v={{style.rev}})"{% endif %}>

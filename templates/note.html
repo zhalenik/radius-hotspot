@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эфир · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css"></head>
+<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эфир · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css?v={{ASSET_VERSION}}"></head>
 <body style="--paper:#143d34;--ink:#f6f5eb;--accent:#d5fa79;--radius:22px"><main style="padding-top:15vh"><header><b>◉ {{site.label|default:'Эфир'}}</b><span>Wi-Fi</span></header><h1>{{message}}</h1>
 {% if site %}<p>Можно пользоваться интернетом. Чтобы войти с другим номером, завершите подключение здесь.</p>
 {% if request.session.connected %}<form method="post" action="/leave/">{% csrf_token %}<button>Выйти и забыть устройство <span>↗</span></button></form>

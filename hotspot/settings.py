@@ -15,7 +15,9 @@ MIDDLEWARE=['django.middleware.security.SecurityMiddleware','whitenoise.middlewa
 'django.middleware.csrf.CsrfViewMiddleware','django.contrib.auth.middleware.AuthenticationMiddleware',
 'django.contrib.messages.middleware.MessageMiddleware','django.middleware.clickjacking.XFrameOptionsMiddleware']
 TEMPLATES=[{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS':[BASE_DIR/'templates'],'APP_DIRS':True,
-'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
+'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages','hotspot.settings.assets']}}]
+def assets(request):
+    return {'ASSET_VERSION':env('ASSET_VERSION','dev')}
 DATABASES={'default': {'ENGINE':'django.db.backends.sqlite3','NAME':BASE_DIR/'test.sqlite3'} if TESTING else {
 'ENGINE':'django.db.backends.postgresql','NAME':'hotspot','USER':'hotspot','HOST':'db','PASSWORD':os.environ['POSTGRES_PASSWORD'],'CONN_MAX_AGE':30,'CONN_HEALTH_CHECKS':True}}
 LANGUAGE_CODE='ru'

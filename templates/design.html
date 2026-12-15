@@ -19,4 +19,4 @@
 <div id="days">{% for i,day,on,a,b in days %}<div class="day"><label><input type="checkbox" name="day{{i}}" {% if on %}checked{% endif %}>{{day}}</label><input type="time" aria-label="С {{day}}" name="a{{i}}" value="{{a}}"><input type="time" aria-label="По {{day}}" name="b{{i}}" value="{{b}}"></div>{% endfor %}<p>Снимите отметку для выходного. Если конец раньше начала, интервал продолжится после полуночи. Одинаковое время означает сутки.</p></div></div></details>
 <button class="save">Опубликовать изменения ↗</button></div>
 <aside class="preview"><small>ПРЕДПРОСМОТР · 390 PX</small><div class="device"><iframe title="Предпросмотр формы" src="/desk/preview/{{site.key}}/"></iframe></div></aside></form>
-<script src="/static/design.js"></script>{% endblock %}
+<script src="/static/design.js?v={{ASSET_VERSION}}"></script>{% endblock %}
