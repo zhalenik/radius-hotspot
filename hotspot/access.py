@@ -29,7 +29,7 @@ def current_policy():
     return Policy.objects.filter(published=True).order_by('-created').first()
 
 def pilot(site):
-    return cfg.PILOT and cfg.PILOT_NAS==site.nas and Retention.objects.filter(pk=1,pilot=True).exists()
+    return cfg.PILOT and cfg.PILOT_NAS==site.nas and site.source==cfg.NAS_SOURCE and Retention.objects.filter(pk=1,pilot=True).exists()
 
 def recent(binding):
     return not binding.revoked and binding.until>timezone.now() and binding.created+timedelta(days=binding.customer.site.remember)>timezone.now()

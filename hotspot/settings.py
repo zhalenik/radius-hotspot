@@ -39,6 +39,7 @@ AUTH_PASSWORD_VALIDATORS=[{'NAME':'django.contrib.auth.password_validation.'+x} 
 PILOT=env('PILOT')=='1'
 PILOT_KEY=env('PILOT_KEY')
 PILOT_NAS=env('PILOT_NAS')
+NAS_SOURCE=env('NAS_SOURCE')
 BRIDGE_KEY=env('BRIDGE_KEY')
 SMS=env('SMS')=='1'
 GATEBOT_URL=env('GATEBOT_URL')

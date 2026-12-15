@@ -4,7 +4,7 @@ from unittest.mock import patch,Mock
 from datetime import datetime,timedelta,timezone as tz
 from .access import *
 from .models import *
-@override_settings(PILOT=True,PILOT_NAS='demo',PILOT_KEY='lab',BRIDGE_KEY='test')
+@override_settings(PILOT=True,PILOT_NAS='demo',PILOT_KEY='lab',BRIDGE_KEY='test',NAS_SOURCE='192.0.2.9')
 class TestAccess(TestCase):
     def setUp(self):
         self.site=Site.objects.create(nas='demo',source='192.0.2.9',label='Test')
