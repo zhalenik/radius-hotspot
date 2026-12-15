@@ -25,7 +25,12 @@ class Retain(admin.ModelAdmin):
 
 @admin.register(Policy)
 class Docs(admin.ModelAdmin):
-    def get_readonly_fields(self,request,obj=None):return ['name','privacy','consent','offer'] if obj and obj.published else []
+    list_display=['name','created','published']
+    def get_queryset(self,request):
+        return super().get_queryset(request).filter(archived=False)
+    def get_readonly_fields(self,request,obj=None):
+        return ['name','privacy','consent','offer'] if obj and (obj.published or obj.customer_set.exists() or obj.acceptance_set.exists() or obj.visit_set.exists()) else []
+    def has_delete_permission(self,request,obj=None):return False
 
 for model in (Charge,Visit,Customer,Acceptance):
     class Ledger(admin.ModelAdmin):

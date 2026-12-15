@@ -17,6 +17,7 @@ class Plan(m.Model):
     class Meta:verbose_name_plural='Тарифы'
 
 class Policy(m.Model):
+    archived=m.BooleanField(default=False,editable=False)
     name=m.CharField('Редакция',max_length=60,unique=True)
     published=m.BooleanField('Опубликовано',default=False)
     privacy=m.TextField('Политика обработки')
@@ -106,6 +107,7 @@ class Grant(m.Model):
     class Meta:verbose_name_plural='Разрешения'
 
 class Visit(m.Model):
+    policy=m.ForeignKey(Policy,on_delete=m.PROTECT,null=True,editable=False)
     site=m.ForeignKey(Site,on_delete=m.PROTECT)
     customer=m.ForeignKey(Customer,on_delete=m.SET_NULL,null=True)
     token=m.CharField(max_length=32)

@@ -99,7 +99,8 @@ def join(request):
                 customer.document=policy
                 return finish(request,customer,device,ip,'sms')
             info['number']=number=phone(request.POST.get('phone',''))
-            if not request.POST.get('accept') or not policy:raise ValueError('Подтвердите согласие с условиями.')
+            if not request.POST.get('accept') or not policy:raise ValueError('Подтвердите согласие на обработку данных.')
+            if request.POST.get('version')!=str(policy.pk):raise ValueError('Документы обновились. Ознакомьтесь с новой редакцией.')
             if internal(request) and pilot(site):
                 customer=Customer.objects.filter(site=site,phone=number,pilot=True).first()
                 if customer:

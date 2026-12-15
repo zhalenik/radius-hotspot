@@ -11,6 +11,7 @@ def digest(*values):
 
 def phone(raw):
     v=re.sub(r'[\s()+-]','',raw)
+    if re.fullmatch(r'9[0-9]{9}',v):return '+7'+v
     if re.fullmatch(r'[78][0-9]{10}',v):return '+7'+v[1:]
     raise ValueError('Укажите номер с кодом страны +7.')
 
@@ -26,7 +27,7 @@ def ip_for(site,raw):
     return str(addr)
 
 def current_policy():
-    return Policy.objects.filter(published=True).order_by('-created').first()
+    return Policy.objects.filter(published=True,archived=False).order_by('-created').first()
 
 def pilot(site):
     return cfg.PILOT and cfg.PILOT_NAS==site.nas and site.source==cfg.NAS_SOURCE and Retention.objects.filter(pk=1,pilot=True).exists()
@@ -118,7 +119,7 @@ def accounting(site,d):
     uptime=n('seconds')
     ip=d.get('ip') or g.ip
     v,created=Visit.objects.get_or_create(site=site,sid=d['sid'],token=g.token,defaults=dict(
-        customer=dev.customer,ip=ip,mac=dev.mac,method=g.method,start=now-timedelta(seconds=uptime),last=now))
+        customer=dev.customer,policy=dev.customer.document,ip=ip,mac=dev.mac,method=g.method,start=now-timedelta(seconds=uptime),last=now))
     if v.end and not v.estimated:return
     if kind=='Start':
         if v.started:return

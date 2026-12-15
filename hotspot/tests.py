@@ -20,10 +20,10 @@ class TestAccess(TestCase):
         self.assertEqual(self.client.post('/a/'+self.site.key+'/',{'mac':self.device,'ip':self.ip}).status_code,403)
         self.assertEqual(self.enter().status_code,302)
         with patch('hotspot.access.requests.post') as send:
-            r=self.client.post('/join/',{'phone':'80000000001','accept':'on'},**self.h)
+            r=self.client.post('/join/',{'phone':'80000000001','accept':'on','version':self.p.pk},**self.h)
             self.assertContains(r,'выключена')
             self.assertFalse(Grant.objects.exists())
-            r=self.client.post('/join/',{'phone':'80000000000','accept':'on'},**self.h)
+            r=self.client.post('/join/',{'phone':'80000000000','accept':'on','version':self.p.pk},**self.h)
             self.assertContains(r,'/login#')
             send.assert_not_called()
         self.enter()
@@ -67,3 +67,8 @@ class TestAccess(TestCase):
         self.assertFalse(self.site.lifetime(datetime(2026,1,5,23,10,tzinfo=tz.utc)))
     def test_public_bridge(self):
         self.assertEqual(self.client.post('/radius/',{}).status_code,403)
+    def test_phone(self):
+        for raw in ('89000000000','79000000000','9000000000','+7 (900) 000-00-00'):
+            self.assertEqual(phone(raw),'+79000000000')
+        for raw in ('912','90000000000','700000000000','+7abc'):
+            with self.assertRaises(ValueError):phone(raw)
