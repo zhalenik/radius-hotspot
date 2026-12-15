@@ -20,13 +20,10 @@ jobs:
       - name: Build, test and publish immutable revision
         run: |
           set -eu
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/suite"
           docker build --pull --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
           docker run --rm -e TESTING=1 "$IMAGE:$GITHUB_SHA" python manage.py test
           docker run --rm "$IMAGE:$GITHUB_SHA" sh deploy/radius.sh check
-          docker push "$IMAGE:$GITHUB_SHA"
-          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:main"
-          docker push "$IMAGE:main"
           docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > hotspot.tar.gz
           sha256sum hotspot.tar.gz > hotspot.tar.gz.sha256
       - name: Portable TrueNAS image for hosts without registry credentials
@@ -36,3 +33,9 @@ jobs:
           tag="pilot-${GITHUB_SHA:0:12}"
           gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Pilot ${GITHUB_SHA:0:12}" --notes "Linux amd64 · docker load -i hotspot.tar.gz"
           gh release upload "$tag" hotspot.tar.gz hotspot.tar.gz.sha256 --clobber
+      - name: Publish the same build to GHCR
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/suite"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:main"
+          docker push "$IMAGE:main"
