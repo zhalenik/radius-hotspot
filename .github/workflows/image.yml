@@ -5,7 +5,7 @@ on:
     paths: ['Dockerfile', 'requirements.txt', 'manage.py', 'hotspot/**', 'templates/**', 'static/**', 'deploy/**']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   packages: write
 jobs:
   image:
@@ -27,3 +27,12 @@ jobs:
           docker push "$IMAGE:$GITHUB_SHA"
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:main"
           docker push "$IMAGE:main"
+          docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > hotspot.tar.gz
+          sha256sum hotspot.tar.gz > hotspot.tar.gz.sha256
+      - name: Portable TrueNAS image for hosts without registry credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pilot-${GITHUB_SHA:0:12}"
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Pilot ${GITHUB_SHA:0:12}" --notes "Linux amd64 · docker load -i hotspot.tar.gz"
+          gh release upload "$tag" hotspot.tar.gz hotspot.tar.gz.sha256 --clobber

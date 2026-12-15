@@ -1,0 +1,8 @@
+Django==5.2.20
+gunicorn>=23,<26
+psycopg[binary]>=3.2,<4
+requests>=2.32,<3
+whitenoise>=6.9,<7
+pillow>=11,<14
+qrcode>=8,<9
+tzdata

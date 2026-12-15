@@ -1,0 +1,13 @@
+FROM python:3.13-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends freeradius freeradius-utils ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY manage.py .
+COPY hotspot hotspot
+COPY templates templates
+COPY static static
+COPY deploy deploy
+RUN TESTING=1 python manage.py collectstatic --noinput && chmod 755 deploy/radius_bridge.py
+CMD ["sh","deploy/web.sh"]

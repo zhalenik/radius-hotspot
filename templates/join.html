@@ -1,0 +1,19 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{site.label}} · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css"></head>
+<body style="--ink:{{style.ink|default:'#143d34'}};--paper:{{style.paper|default:'#f6f5eb'}};--accent:{{style.accent|default:'#d5fa79'}};--radius:{{style.radius|default:'22'}}px">
+<main class="{{style.layout}}"><header><b><i>◉</i> {{style.brand|default:site.label}}</b><span>Wi-Fi</span></header>
+{% if not style.hide_banner %}<section class="banner {% if site.image %}photo{% endif %}" {% if site.image %}style="background-image:linear-gradient(90deg,#0009,transparent),url(/art/{{site.key}}/?v={{style.rev}})"{% endif %}>
+<small>{{style.kicker|default:"ДЛЯ ГОСТЕЙ"}}</small><strong>{{style.promo|default:"Время на связь"}}</strong><div class="ripple"><i></i><i></i><i></i><i></i><i></i></div></section>{% endif %}
+{% if closed %}<h1>Сейчас закрыто</h1><p>Интернет доступен в рабочие часы.</p>{% for day,hours in schedule %}<div class="line"><b>{{day}}</b> {{hours}}</div>{% endfor %}
+{% else %}<h1>{% if challenge %}Код из SMS{% else %}{{style.heading|default:"Гостевой Wi-Fi"}}{% endif %}</h1>
+<p>{% if challenge %}Введите шесть цифр. Код действует пять минут.{% else %}{{style.copy|default:"Укажите номер телефона, чтобы выйти в интернет."}}{% endif %}</p>
+<form method="post">{% csrf_token %}
+{% if challenge %}<input name="otp" aria-label="Код из SMS" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+{% else %}<input type="tel" name="phone" aria-label="Телефон" autocomplete="tel" required maxlength="22" value="{{number}}" placeholder="+7 (000) 000-00-00">
+<label><input name="accept" type="checkbox" required><span>Даю согласие на обработку данных и принимаю <a href="/terms/" target="_blank">условия подключения</a></span></label>{% endif %}
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+<button>{% if challenge %}Подтвердить{% else %}{{style.button|default:"Подключиться"}}{% endif %}<span>↗</span></button>
+{% if challenge %}<button class="link" name="reset" value="1" formnovalidate>Изменить номер</button>{% endif %}
+</form>{% endif %}
+<footer>{{style.footer|default:"Приятного дня!"}}</footer></main></body></html>
