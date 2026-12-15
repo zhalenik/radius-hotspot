@@ -2,20 +2,33 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{{site.label}} · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css?v={{ASSET_VERSION}}"><script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script></head>
 <body style="--ink:{{style.ink|default:'#143d34'}};--paper:{{style.paper|default:'#f6f5eb'}};--accent:{{style.accent|default:'#d5fa79'}};--radius:{% if style.radius == 0 %}0{% else %}{{style.radius|default:'22'}}{% endif %}px">
-<main class="{{style.layout}} {{style.font}}"><header><b><i>◉</i> <span id="brand">{{style.brand|default:site.label}}</span></b><span>Wi-Fi</span></header>
+<main class="{{style.layout}} {{style.font}}">{% if site.logo %}<img class="studio-logo" alt="{{site.label}}" src="/art/{{site.key}}/logo/">{% endif %}<header><b><i>◉</i> <span id="brand">{{style.brand|default:site.label}}</span></b><span>Wi-Fi</span></header>
 <section class="banner {% if site.image %}photo{% endif %}" {% if style.hide_banner %}hidden{% endif %} {% if site.image %}style="background-position:{{style.align|default:'center'}} center;background-image:linear-gradient(90deg,#000a,transparent),url(/art/{{site.key}}/?v={{style.rev}})"{% endif %}>
 <small id="kicker">{{style.kicker|default:"ДЛЯ ГОСТЕЙ"}}</small><strong id="promo">{{style.promo|default:"Время на связь"}}</strong><div class="ripple"><i></i><i></i><i></i><i></i><i></i></div></section>
 <details {% if not style.detail or style.hide_banner %}hidden{% endif %}><summary>Условия акции ↗</summary><p id="detail">{{style.detail}}</p></details>
 {% if closed %}<h1>Сейчас закрыто</h1>{% if site.active %}<p>Интернет доступен в рабочие часы.</p>{% for day,hours in schedule %}<div class="line"><b>{{day}}</b> {{hours}}</div>{% endfor %}{% else %}<p>Точка временно недоступна.</p>{% endif %}
-{% else %}<h1 id="heading">{% if challenge %}Код из SMS{% else %}{{style.heading|default:"Гостевой Wi-Fi"}}{% endif %}</h1>
-<p id="copy">{% if challenge %}Введите шесть цифр. Код действует пять минут.{% else %}{{style.copy|default:"Укажите номер телефона, чтобы выйти в интернет."}}{% endif %}</p>
+{% else %}
+<h1 id="heading">{% if challenge == 'call' %}Позвоните нам{% elif challenge %}Введите код{% elif pending %}Подтвердите номер{% else %}{{style.heading|default:"Гостевой Wi-Fi"}}{% endif %}</h1>
+<p id="copy">{% if challenge == 'call' %}Позвоните с номера {{number}}. После вызова вернитесь на эту страницу.{% elif challenge %}Мы отправили шесть цифр на {{number}}. Код действует пять минут.{% elif pending %}{{number}}{% else %}{{style.copy|default:"Укажите номер телефона, чтобы выйти в интернет."}}{% endif %}</p>
 <form method="post" {% if preview %}inert{% endif %}>{% csrf_token %}
-{% if challenge %}<input name="otp" aria-label="Код из SMS" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
-{% else %}<input type="tel" name="phone" aria-label="Телефон" autocomplete="tel" required maxlength="22" value="{{number}}" placeholder="+7 (000) 000-00-00">
-<input type="hidden" name="version" value="{{policy.pk}}">
-<label><input name="accept" type="checkbox" required><span>Даю <a href="/terms/?section=consent" target="_blank">согласие на обработку данных</a></span></label>{% endif %}
 {% if error %}<p role="alert">{{error}}</p>{% endif %}
-<button><b id="button">{% if challenge %}Подтвердить{% else %}{{style.button|default:"Подключиться"}}{% endif %}</b><span>↗</span></button>
-{% if challenge %}<button class="link" name="reset" value="1" formnovalidate>Изменить номер или запросить код снова</button>{% endif %}
+{% if challenge == 'call' %}
+<a id="call" href="tel:{{receiver}}">{{receiver}} ↗</a>
+<p id="timer" data-time="{{left}}" aria-live="polite">Осталось {{left}} с</p>
+<button id="check">Я позвонил<span>→</span></button>
+<script src="/static/call.js?v={{ASSET_VERSION}}" defer></script>
+{% elif challenge %}
+<input name="otp" aria-label="Код из сообщения" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+<button>Подтвердить<span>→</span></button>
+{% elif pending %}
+{% if messages_on %}<button name="method" value="message">{% if site.delivery == 'sms' %}Получить код по SMS{% else %}Код из сообщения{% endif %}<span>→</span></button>{% endif %}
+{% if calls %}<button name="method" value="call" class="secondary">Подтвердить звонком<span>↗</span></button>{% endif %}
+{% else %}
+<input type="tel" name="phone" aria-label="Телефон" autocomplete="tel" required maxlength="22" value="{{number}}" placeholder="+7 (000) 000-00-00">
+{% include "agreement.html" %}
+<button><b id="button">{{style.button|default:"Продолжить"}}</b><span>↗</span></button>
+{% endif %}
+{% if challenge %}<button class="link" name="back" value="1" formnovalidate>Выбрать способ заново</button>{% endif %}
+{% if pending %}<button class="link" name="reset" value="1" formnovalidate>Изменить номер</button>{% endif %}
 </form>{% endif %}
 <footer><span id="footer">{{style.footer|default:"Приятного дня!"}}</span><br><a href="/terms/?section=privacy" target="_blank">Политика обработки данных</a></footer></main></body></html>

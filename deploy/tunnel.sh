@@ -10,8 +10,12 @@ ip link set mtu 1380 dev efir0
 rule() { chain=$1; shift; iptables -C "$chain" "$@" 2>/dev/null || iptables -I "$chain" 1 "$@"; }
 rule FORWARD -i efir0 -j DROP
 rule FORWARD -o efir0 -j DROP
+# Only the owner's device can reach this router, on its two management ports.
+rule FORWARD -i efir0 -o efir0 -s 10.245.91.254/32 -d 10.245.91.2/32 -p tcp -m multiport --dports 22,8291 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+rule FORWARD -i efir0 -o efir0 -s 10.245.91.2/32 -d 10.245.91.254/32 -p tcp -m multiport --sports 22,8291 -m conntrack --ctstate ESTABLISHED -j ACCEPT
 rule INPUT -i efir0 -j DROP
-rule INPUT -i efir0 -d 10.245.91.1 -p icmp --icmp-type echo-request -j ACCEPT
-rule INPUT -i efir0 -d 10.245.91.1 -p udp -m multiport --dports 1812,1813 -j ACCEPT
+rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p icmp --icmp-type echo-request -j ACCEPT
+rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p udp -m multiport --dports 1812,1813 -j ACCEPT
+rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p tcp --dport 443 -j ACCEPT
 ip link set efir0 up
 while :; do sleep 3600 & wait $!; done

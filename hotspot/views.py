@@ -8,6 +8,8 @@ from django.views.decorators.cache import never_cache
 from django.utils import timezone
 from django.db import transaction
 from .access import *
+from .channels import matches,request_call,consume_call
+from datetime import datetime,timezone as utc_zone
 from .models import *
 
 @csrf_exempt
@@ -34,6 +36,11 @@ def health(request):
 def internal(request):
     return bool(cfg.PILOT_KEY and hmac.compare_digest(request.headers.get('X-Pilot',''),cfg.PILOT_KEY))
 
+def logo(request,key):
+    site=get_object_or_404(Site,key=key)
+    if not site.logo:raise Http404()
+    return HttpResponse(bytes(site.logo),content_type='image/png')
+
 def art(request,key):
     site=get_object_or_404(Site,key=key)
     if not site.image:raise Http404()
@@ -56,18 +63,22 @@ def arrive(request,key):
     except ValueError:return HttpResponse('Проверьте подключение к Wi-Fi.',status=400)
     request.session['entry']=[site.pk,device,ip,timezone.now().timestamp(),internal(request)]
     request.session.pop('challenge',None)
+    request.session.pop('pending',None)
     return redirect('/join/')
 
 def finish(request,customer,device,ip,method,binding=None):
     site=customer.site
     if not site.lifetime():return redirect('/join/')
     with transaction.atomic():
-        ticket,raw=issue(customer,device,ip,method,binding)
+        accepted=request.session.get('pending')
+        stamp=datetime.fromtimestamp(accepted[2],utc_zone.utc) if accepted else None
+        ticket,raw=issue(customer,device,ip,method,binding,stamp)
+    request.session.pop('pending',None)
     request.session.pop('entry',None)
     request.session['connected']=site.pk
     request.session.pop('challenge',None)
     response=render(request,'pass.html',{'url':'http://'+site.gateway+'/login#'+ticket.token+'.'+ticket_secret(ticket.token)})
-    if raw and site.remember:
+    if raw and site.remember and method!='lookup':
         response.set_cookie('hs_'+site.key,raw,max_age=site.remember*86400,secure=True,httponly=True,samesite='Lax')
     return response
 
@@ -80,38 +91,72 @@ def join(request):
     site=get_object_or_404(Site,pk=pk)
     scope=f'guest:{site.pk}:{device}:{ip}'
     policy=current_policy()
-    info={'site':site,'style':site.theme,'closed':not site.lifetime(),'policy':policy,'number':'',
-          'schedule':schedule(site),'challenge':bool(request.session.get('challenge'))}
+    pending=request.session.get('pending')
+    challenge=request.session.get('challenge')
+    info=dict(site=site,style=site.theme,closed=not site.lifetime(),policy=policy,number='',
+              schedule=schedule(site),calls=cfg.CALLS,messages_on=site.messages_enabled)
     if info['closed']:return render(request,'join.html',info)
-    if request.method=='GET':
+    if request.method=='GET' and not pending:
         b=Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),mac=device,
             customer__site=site,revoked=False).first()
         if b and recent(b) and (not b.customer.pilot or (pilot(site) and internal(request))) and b.customer.document==policy:
             return finish(request,b.customer,device,ip,'return',b)
+    def reset():
+        request.session.pop('pending',None)
+        request.session.pop('challenge',None)
+        return redirect('/join/')
+    def complete(method):
+        customer,_=Customer.objects.get_or_create(site=site,phone=number)
+        customer.document=policy
+        return finish(request,customer,device,ip,method)
+    if (pending and (not policy or pending[1]!=policy.pk)) or (challenge and not pending):return reset()
+    if pending:
+        number=pending[0]
+        info.update(pending=True,number=number)
+    if challenge:
+        key,kind=challenge
+        info.update(challenge=kind)
+        if kind=='call':
+            ch=Challenge.objects.filter(key=key,scope=scope,kind='call',used=False).first()
+            if not ch or not ch.expires:return reset()
+            info.update(receiver=ch.receiver,left=max(0,int((ch.expires-timezone.now()).total_seconds())))
     if request.method=='POST':
         try:
-            if request.POST.get('reset'):
+            p=request.POST
+            if p.get('reset'):return reset()
+            if p.get('back') and pending:
                 request.session.pop('challenge',None)
                 return redirect('/join/')
-            if info['challenge']:
-                ch,number,doc=request.session['challenge']
-                if not policy or policy.pk!=doc or not confirm(ch,scope,number,request.POST.get('otp','')):
+            if challenge:
+                if kind=='call':
+                    if p.get('poll'):return JsonResponse({'waiting':not bool(ch.received),'left':info['left']})
+                    ok=consume_call(key,scope,number)
+                    if not ok:raise ValueError('Звонок пока не получен.')
+                elif not site.messages_enabled or kind!=site.delivery or not confirm(key,scope,number,p.get('otp','')):
                     raise ValueError('Код неверный или истёк.')
-                customer,_=Customer.objects.get_or_create(site=site,phone=number)
-                customer.document=policy
-                return finish(request,customer,device,ip,'sms')
-            info['number']=number=phone(request.POST.get('phone',''))
-            if not request.POST.get('accept') or not policy:raise ValueError('Подтвердите согласие на обработку данных.')
-            if request.POST.get('version')!=str(policy.pk):raise ValueError('Документы обновились. Ознакомьтесь с новой редакцией.')
-            if internal(request) and pilot(site):
-                customer=Customer.objects.filter(site=site,phone=number,pilot=True).first()
-                if customer:
-                    customer.document=policy
-                    return finish(request,customer,device,ip,'test')
-            if Customer.objects.filter(site=site,phone=number,pilot=True).exists():
+                return complete(kind)
+            if pending:
+                mode=p.get('method')
+                if mode=='call' and cfg.CALLS:
+                    ch=request_call(number,scope,device,site)
+                    kind='call'
+                elif mode=='message' and site.messages_enabled:
+                    ch=request_code(number,scope,device,site)
+                    kind=site.delivery
+                else:raise ValueError('Выберите доступный способ подтверждения.')
+                request.session['challenge']=[ch,kind]
+                return redirect('/join/')
+            info['number']=number=phone(p.get('phone',''))
+            if not p.get('accept') or not policy:raise ValueError('Подтвердите согласие на обработку данных.')
+            if p.get('version')!=str(policy.pk):raise ValueError('Документы обновились. Ознакомьтесь с новой редакцией.')
+            reserved=Customer.objects.filter(site=site,phone=number,pilot=True).exists()
+            if reserved and not (internal(request) and pilot(site)):
                 raise ValueError('Этот номер зарезервирован. Введите свой номер телефона.')
-            ch=request_code(number,scope,device,site)
-            request.session['challenge']=[ch,number,policy.pk]
+            if not reserved and not cfg.CALLS and not (site.messages_enabled and (cfg.SMS or site.delivery=='service')):
+                raise ValueError('Отправка SMS выключена. Обратитесь к администратору.')
+            request.session['pending']=[number,policy.pk,timezone.now().timestamp()]
+            if reserved:return complete('test')
+            if matches(site,number,scope,device):return complete('lookup')
             return redirect('/join/')
         except ValueError as exc:info['error']=str(exc)
     return render(request,'join.html',info)
@@ -122,7 +167,14 @@ def schedule(site):
     return [(day,(t(s[0])+' – '+t(s[1])) if s else 'Закрыто') for day,s in zip('Пн Вт Ср Чт Пт Сб Вс'.split(),site.hours)]
 
 def docs(request):
-    return render(request,'policy.html',{'doc':current_policy(),'section':request.GET.get('section')})
+    doc=current_policy()
+    section=request.GET.get('section','privacy')
+    if not doc:raise Http404()
+    if section=='pdf' and doc.original:
+        return HttpResponse(bytes(doc.original),content_type='application/pdf',headers={'Content-Disposition':'inline; filename="privacy.pdf"'})
+    if section=='offer' and not request.user.is_authenticated:raise Http404()
+    if section not in ('privacy','consent','owner','offer'):raise Http404()
+    return render(request,'policy.html',{'doc':doc,'section':section})
 
 def welcome(request):
     site=Site.objects.filter(pk=request.session.get('connected')).first()

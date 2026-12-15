@@ -35,46 +35,50 @@ def pilot(site):
 def recent(binding):
     return not binding.revoked and binding.until>timezone.now() and binding.created+timedelta(days=binding.customer.site.remember)>timezone.now()
 
-def issue(customer,device,ip,method,binding=None):
+def issue(customer,device,ip,method,binding=None,accepted_at=None):
     now=timezone.now()
     raw=None
     if not binding:
         raw=secrets.token_urlsafe(32)
         Binding.objects.filter(customer=customer,mac=device,revoked=False).update(revoked=True)
         binding=Binding.objects.create(customer=customer,mac=device,digest=digest('browser',raw),
-            until=now+timedelta(days=customer.site.remember))
+            until=now+timedelta(days=0 if method=='lookup' else customer.site.remember))
     customer.last=now
     customer.save(update_fields=['last','document'])
-    ticket=Grant.objects.create(binding=binding,ip=ip,expires=now+timedelta(seconds=75),method=method)
+    ticket=Grant.objects.create(binding=binding,policy=customer.document,accepted_at=accepted_at,ip=ip,expires=now+timedelta(seconds=75),method=method)
     return ticket,raw
 
 def ticket_secret(token):
     return digest('radius-ticket',token)[:40]
 
 def request_code(number,scope,remote,site=None):
-    if not cfg.SMS or not cfg.GATEBOT_TOKEN or not cfg.GATEBOT_URL.startswith('https://'):
-        raise ValueError('Отправка SMS выключена. Вход без подтверждения недоступен.')
-    now=timezone.now()
-    nh=digest('number',number)
-    rh=digest('source',remote)
-    with transaction.atomic():
-        Retention.objects.select_for_update().get(pk=1)
-        window=Challenge.objects.filter(created__gte=now-timedelta(hours=1))
-        own=window.filter(number_hash=nh)
-        if own.filter(created__gte=now-timedelta(minutes=1)).exists() or own.count()>=10 or window.filter(source_hash=rh).count()>=35 or (site and window.filter(scope__startswith=f'guest:{site.pk}:').count()>=60):
-            raise ValueError('Слишком много запросов. Попробуйте позже.')
-        ch=Challenge.objects.create(number_hash=nh,source_hash=rh,scope=scope)
+    from .channels import reserve,post,credential,selected,template
+    kind=site.delivery if site else 'sms'
+    if site and not site.messages_enabled:raise ValueError('Подтверждение сообщением выключено.')
+    token=cfg.GATEBOT_TOKEN
+    path='codes/sms'
+    body={'phone':number,'template':'Код регистрации в Эфире — {code}. Действует 5 минут.'}
+    if site:
+        body['template']=template(site.message_template,site.label)
+    if kind=='service':
+        link=selected(site)
+        if not link.allows_delivery:raise ValueError('Сервис рассылки недоступен.')
+        token=credential(link)
+        path=f'branches/{link.branch}/codes/chatpush'
+        body['template']=site.message_template
+    elif not cfg.SMS or not token:raise ValueError('Отправка SMS выключена.')
+    ch=reserve(kind,number,scope,remote,site)
+    r=post(path,body,token)
     try:
-        r=requests.post(cfg.GATEBOT_URL.rstrip('/')+'/api/v1/codes/sms',headers={'Authorization':'Bearer '+cfg.GATEBOT_TOKEN},
-            json={'phone':number},timeout=(3,9),allow_redirects=False)
         otp=r.json() if r.status_code==200 else None
         if not isinstance(otp,str) or not re.fullmatch('[0-9]{6}',otp):raise ValueError()
-    except (requests.RequestException,ValueError):
-        raise ValueError('Не удалось подтвердить отправку SMS. Повторите позже.') from None
+    except ValueError:
+        raise ValueError('Не удалось подтвердить отправку сообщения. Повторите позже.') from None
     with transaction.atomic():
         ch.proof=digest('otp',ch.key,otp)
         ch.save(update_fields=['proof'])
-        if site:Charge.objects.create(site=site,kind='SMS',amount=site.plan.sms if site.plan else 0,reference=ch.key)
+        if site and kind=='sms':
+            Charge.objects.create(site=site,kind='SMS',amount=site.plan.sms if site.plan else 0,reference=ch.key)
     return ch.key
 
 @transaction.atomic
@@ -119,7 +123,7 @@ def accounting(site,d):
     uptime=n('seconds')
     ip=d.get('ip') or g.ip
     v,created=Visit.objects.get_or_create(site=site,sid=d['sid'],token=g.token,defaults=dict(
-        customer=dev.customer,policy=dev.customer.document,ip=ip,mac=dev.mac,method=g.method,start=now-timedelta(seconds=uptime),last=now))
+        customer=dev.customer,policy=g.policy or dev.customer.document,ip=ip,mac=dev.mac,method=g.method,start=now-timedelta(seconds=uptime),last=now))
     if v.end and not v.estimated:return
     if kind=='Start':
         if v.started:return

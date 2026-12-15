@@ -5,6 +5,6 @@
 <div class="cards">{% for s in points %}<section class="panel"><div class="headline"><span class="badge">{% if s.lifetime %}● Вход открыт{% else %}Закрыто{% endif %}</span><small>{{s.zone}}</small></div>
 <h2>{{s.label}}</h2><p>{{s.plan|default:"Без тарифа"}} · {{s.duration}} мин · память {{s.remember}} дн.</p>
 {% if user.is_superuser %}<p>{{s.nas}} · {{s.owner|default:"Нет владельца"}}</p>{% endif %}
-<div class="tools"><a class="btn" href="/desk/point/{{s.key}}/">Конструктор ↗</a><a href="/desk/sessions/?site={{s.key}}">Сессии</a><a href="/desk/plan/{{s.key}}/">Тариф</a></div>
+<div class="tools"><a class="btn" href="/desk/point/{{s.key}}/">Конструктор ↗</a><a href="/desk/integrations/{{s.key}}/">Подтверждение</a><a href="/desk/sessions/?site={{s.key}}">Сессии</a><a href="/desk/plan/{{s.key}}/">Тариф</a></div>
 {% if user.is_superuser and not s.owner %}<form method="post">{% csrf_token %}<button class="light" name="issue" value="{{s.key}}">Новый QR для привязки</button></form>{% endif %}</section>{% endfor %}
 <section class="panel pale"><h2>Добавить свою точку</h2><p>Используйте код с наклейки на роутере.</p><form method="post" class="tools">{% csrf_token %}<input placeholder="Код привязки" name="code" required autocomplete="off"><button>Привязать</button></form></section></div>{% endblock %}

@@ -31,8 +31,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="pilot-${GITHUB_SHA:0:12}"
-          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Pilot ${GITHUB_SHA:0:12}" --notes "Linux amd64 · docker load -i hotspot.tar.gz"
+          tag="release-${GITHUB_SHA:0:12}"
+          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "Эфир ${GITHUB_SHA:0:12}" --notes "Linux amd64 · docker load -i hotspot.tar.gz"
           gh release upload "$tag" hotspot.tar.gz hotspot.tar.gz.sha256 --clobber
       - name: Publish the same build to GHCR
         if: vars.PUBLISH_GHCR == 'true'

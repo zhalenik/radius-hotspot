@@ -8,7 +8,7 @@ class Sites(admin.ModelAdmin):
     list_display=['label','nas','owner','active','remember','plan']
     search_fields=['label','nas']
     list_filter=['active','plan']
-    readonly_fields=['theme','hours']
+    readonly_fields=['theme','hours','delivery']
 
 @admin.register(Binding)
 class Devices(admin.ModelAdmin):
@@ -29,7 +29,7 @@ class Docs(admin.ModelAdmin):
     def get_queryset(self,request):
         return super().get_queryset(request).filter(archived=False)
     def get_readonly_fields(self,request,obj=None):
-        return ['name','privacy','consent','offer'] if obj and (obj.published or obj.customer_set.exists() or obj.acceptance_set.exists() or obj.visit_set.exists()) else []
+        return ['name','privacy','consent','owner_consent','offer'] if obj and (obj.published or obj.customer_set.exists() or obj.acceptance_set.exists() or obj.visit_set.exists() or obj.grant_set.exists()) else []
     def has_delete_permission(self,request,obj=None):return False
 
 for model in (Charge,Visit,Customer,Acceptance):

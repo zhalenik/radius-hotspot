@@ -5,6 +5,10 @@
 /ip address add address=__TUNNEL_ADDRESS__/24 interface=efir-wg comment="efir remote"
 /ip firewall filter add chain=input in-interface=efir-wg connection-state=new action=drop comment="efir wg input" place-before=[find comment="efir management"]
 /ip firewall filter add chain=forward in-interface=efir-wg action=drop comment="efir wg forward" place-before=[find comment="efir management"]
-/interface wireguard peers add interface=efir-wg public-key="__SERVER_PUBLIC_KEY__" allowed-address=10.245.91.1/32 endpoint-address=__ENDPOINT__ endpoint-port=51821 persistent-keepalive=25s
+/interface wireguard peers add interface=efir-wg public-key="__SERVER_PUBLIC_KEY__" allowed-address=10.245.91.1/32,10.245.91.254/32 endpoint-address=__ENDPOINT__ endpoint-port=51821 persistent-keepalive=25s
+# Owner peer has a separate private key. Preserve any necessary existing LAN management ACLs.
+/ip firewall filter add chain=input in-interface=efir-wg src-address=10.245.91.254 dst-address=__TUNNEL_ADDRESS__ protocol=tcp dst-port=22,8291 action=accept comment="efir owner" place-before=[find comment="efir wg input"]
+/ip firewall filter add chain=forward in-interface=efir-wg out-interface=wlan1 connection-state=established src-address=10.245.91.1 protocol=tcp src-port=443 action=accept comment="efir portal replies" place-before=[find comment="efir wg forward"]
+# Add the owner address to /ip service ssh and winbox in addition to the required LAN addresses.
 # Only after testing the handshake and IP connectivity
 /radius set [find comment=efir] address=10.245.91.1 src-address=__TUNNEL_ADDRESS__ authentication-port=1812 accounting-port=1813 secret="__RADIUS__" require-message-auth=yes-for-request-resp

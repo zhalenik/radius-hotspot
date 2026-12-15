@@ -22,6 +22,8 @@ class Policy(m.Model):
     published=m.BooleanField('Опубликовано',default=False)
     privacy=m.TextField('Политика обработки')
     consent=m.TextField('Согласие на обработку')
+    owner_consent=m.TextField('Согласие администратора',blank=True)
+    original=m.BinaryField(null=True,editable=False)
     offer=m.TextField('Оферта')
     created=m.DateTimeField(auto_now_add=True)
     class Meta:verbose_name_plural='Документы'
@@ -53,6 +55,12 @@ class Site(m.Model):
     duration=m.PositiveIntegerField('Длительность, мин.',default=120)
     theme=m.JSONField('Оформление',default=dict,blank=True)
     image=m.BinaryField(null=True,editable=False)
+    logo=m.BinaryField(null=True,editable=False)
+    delivery=m.CharField(max_length=12,default='sms',choices=[('sms','SMS'),('service','Рассылка')])
+    integration=m.ForeignKey('Integration',null=True,blank=True,on_delete=m.SET_NULL,related_name='+',editable=False)
+    auto_confirm=m.BooleanField(default=False,editable=False)
+    messages_enabled=m.BooleanField(default=True,editable=False)
+    message_template=m.CharField(max_length=1024,default='Код для подключения к Wi-Fi {branch_name} — {code}. Действует 5 минут.',editable=False)
     plan=m.ForeignKey(Plan,on_delete=m.PROTECT,null=True,blank=True,verbose_name='Тариф')
     renew=m.BooleanField('Продление в деморежиме',default=False)
     until=m.DateField('Оплачено по (демо)',null=True,blank=True)
@@ -77,6 +85,16 @@ class Site(m.Model):
         close=local.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(minutes=max(ends))
         return max(0,min(self.duration*60,int(close.timestamp()-now.timestamp())))
 
+class Integration(m.Model):
+    site=m.ForeignKey(Site,on_delete=m.CASCADE,related_name='connections')
+    provider=m.CharField(max_length=24,default='gatebot')
+    branch=m.PositiveBigIntegerField()
+    credential=m.BinaryField(editable=False)
+    allows_lookup=m.BooleanField(default=False)
+    allows_delivery=m.BooleanField(default=False)
+    class Meta:
+        constraints=[m.UniqueConstraint(fields=['site','provider','branch'],name='site_provider_branch')]
+
 class Customer(m.Model):
     site=m.ForeignKey(Site,on_delete=m.CASCADE)
     phone=m.CharField('Телефон',max_length=16)
@@ -98,6 +116,8 @@ class Binding(m.Model):
     class Meta:verbose_name_plural='Привязки'
 
 class Grant(m.Model):
+    policy=m.ForeignKey(Policy,null=True,on_delete=m.PROTECT)
+    accepted_at=m.DateTimeField(null=True)
     token=m.CharField(max_length=32,unique=True,default=code)
     binding=m.ForeignKey(Binding,on_delete=m.CASCADE)
     ip=m.GenericIPAddressField()
@@ -134,6 +154,11 @@ class Visit(m.Model):
         verbose_name_plural='Сессии'
 
 class Challenge(m.Model):
+    kind=m.CharField(max_length=12,default='sms')
+    external_id=m.CharField(max_length=128,null=True,unique=True)
+    receiver=m.CharField(max_length=16,blank=True)
+    expires=m.DateTimeField(null=True)
+    received=m.DateTimeField(null=True)
     key=m.CharField(max_length=32,unique=True,default=code)
     scope=m.CharField(max_length=100)
     number_hash=m.CharField(max_length=64,db_index=True)

@@ -1,1 +1,5 @@
-{% extends "base.html" %}{% block content %}<article class="panel"><small>{{doc.name}}</small>{% if not section or section == 'privacy' %}<h2>Политика обработки данных</h2>{{doc.privacy|linebreaks}}{% endif %}{% if not section or section == 'consent' %}<h2>Согласие на обработку данных</h2>{{doc.consent|linebreaks}}{% endif %}{% if not section or section == 'offer' %}<h2>Оферта</h2>{{doc.offer|linebreaks}}{% endif %}</article>{% endblock %}
+{% extends "base.html" %}{% block content %}<article class="panel document"><small>{{doc.name}}</small>
+{% if section == 'privacy' %}{% if doc.original %}<div class="tools"><a class="btn light" href="/terms/?section=pdf">Открыть оригинал PDF ↗</a></div>{% endif %}{{doc.privacy|linebreaks}}
+{% elif section == 'consent' %}{{doc.consent|linebreaks}}
+{% elif section == 'owner' %}{{doc.owner_consent|default:doc.consent|linebreaks}}
+{% elif section == 'offer' %}<h2>Оферта</h2>{{doc.offer|linebreaks}}{% endif %}</article>{% endblock %}

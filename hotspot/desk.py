@@ -88,8 +88,8 @@ def register(request):
         p=request.POST
         try:
             if not pending:
-                if not p.get('privacy') or not p.get('offer') or p.get('version')!=str(policy.pk):
-                    raise ValueError('Прочитайте документы и отметьте оба пункта.')
+                if not p.get('privacy') or p.get('version')!=str(policy.pk):
+                    raise ValueError('Подтвердите согласие с актуальной редакцией.')
                 name=p.get('name','').strip()[:100]
                 number=phone(p.get('phone',''))
                 if not name or not captcha(p.get('smart-token','')):raise ValueError('Проверьте имя и пройдите проверку.')
@@ -112,7 +112,7 @@ def register(request):
                 s.owner=user
                 s.claim_hash=''
                 s.save(update_fields=['owner','claim_hash'])
-                for action in ['privacy','offer']:Acceptance.objects.create(user=user,policy=policy,action=action)
+                Acceptance.objects.create(user=user,policy=policy,action='registration_consent')
             request.session.pop('owner_signup',None)
             login(request,user)
             return redirect('/desk/')
@@ -164,7 +164,7 @@ def design(request,key):
             for k,_,default in palette:
                 t[k]=p.get(k,default)
                 if not re.fullmatch('#[0-9a-fA-F]{6}',t[k]):raise ValueError()
-            for k,items in {'layout':['classic','center','compact'],'font':['sans','serif','mono'],'align':['left','center','right']}.items():
+            for k,items in {'layout':['classic','center','compact','studio'],'font':['sans','serif','mono'],'align':['left','center','right']}.items():
                 t[k]=p.get(k,items[0])
                 if t[k] not in items:raise ValueError()
             t.update(radius=max(0,min(40,int(p['radius']))),hide_banner='hide_banner' in p,rev=secrets.token_hex(5))

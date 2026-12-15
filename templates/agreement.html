@@ -1,0 +1,2 @@
+<input type="hidden" name="version" value="{{policy.pk}}">
+<label class="consent"><input name="{% if owner %}privacy{% else %}accept{% endif %}" type="checkbox" required><span>Я даю <a href="/terms/?section={% if owner %}owner{% else %}consent{% endif %}" target="_blank" rel="noopener"><b>согласие на обработку</b></a> моих персональных данных в соответствии с <a href="/terms/?section=privacy" target="_blank" rel="noopener"><b>политикой сервиса</b></a>.</span></label>

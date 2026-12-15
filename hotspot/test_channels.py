@@ -1,0 +1,112 @@
+from unittest.mock import patch,Mock
+from datetime import timedelta
+import hmac,json
+from django.test import TestCase,override_settings
+from django.utils import timezone
+from .models import *
+from .channels import call_secret,vault
+
+@override_settings(CALLS=True,SMS=True,GATEBOT_URL='https://example.org',GATEBOT_TOKEN='unit',PILOT_NAS='unit',PILOT_KEY='k')
+class VerificationTests(TestCase):
+    def setUp(self):
+        Retention.objects.create(pk=1)
+        self.owner=User.objects.create_user(username='owner',password='random-unit')
+        self.p=Policy.objects.create(name='initial',published=True,consent='guest-only',owner_consent='owner-only',privacy='privacy-only',offer='offer-only')
+        self.site=Site.objects.create(nas='unit',source='192.0.2.1',label='Sample',owner=self.owner)
+        self.secret=secrets.token_urlsafe(34)
+        self.h={'HTTP_X_PILOT':'k'}
+        self.url='/desk/integrations/'+self.site.key+'/'
+        self.mobile='+70000000001'
+    def join(self,**params):
+        return self.client.post('/join/',params,**self.h)
+    def enter(self):
+        self.client.post('/a/'+self.site.key+'/',dict(mac='02:00:00:00:00:01',ip='10.5.50.4'),**self.h)
+        return self.join(phone=self.mobile,accept='on',version=self.p.pk)
+    def link(self):
+        self.client.force_login(self.owner)
+        with patch('hotspot.channels.post',return_value=Mock(status_code=400)):
+            for branch in [123,456]:
+                self.assertEqual(self.client.post(self.url,dict(action='connect',branch=branch,secret=self.secret)).status_code,302)
+        link=self.site.connections.get(branch=123)
+        self.assertNotContains(self.client.get(self.url),self.secret)
+        self.assertNotIn(self.secret.encode(),bytes(link.credential))
+        self.assertEqual(vault().decrypt(bytes(link.credential)),self.secret.encode())
+        return link
+    @patch('hotspot.channels.post')
+    def test_choice_and_template(self,post):
+        self.enter()
+        post.assert_not_called()
+        view=self.client.get('/join/',**self.h)
+        self.assertContains(view,'Подтвердить звонком')
+        self.assertContains(view,'Получить код по SMS')
+        post.return_value=Mock(status_code=200,json=lambda:'003412')
+        self.join(method='message')
+        self.assertIn('Sample',post.call_args.args[1]['template'])
+        self.assertContains(self.join(otp='003412'),'/login#')
+        self.assertEqual(Grant.objects.get().method,'sms')
+        self.assertEqual(Charge.objects.count(),1)
+        self.assertTrue(Grant.objects.get().accepted_at)
+    def test_service_and_scope(self):
+        link=self.link()
+        other=Site.objects.create(nas='other',source='192.0.2.3',label='Other')
+        foreign=Integration.objects.create(site=other,branch=123,credential=b'dummy')
+        self.assertEqual(self.client.post(self.url,dict(action='remove',remove=foreign.pk)).status_code,404)
+        self.assertEqual(self.client.get('/desk/integrations/'+other.key+'/').status_code,404)
+        update=dict(action='settings',connection=link.pk,delivery='service',messages_enabled='on',template='{branch_name} {code}')
+        self.assertEqual(self.client.post(self.url,dict(update,connection=foreign.pk)).status_code,404)
+        self.assertContains(self.client.post(self.url,dict(update,template='{code} {bad}')),'Добавьте тег')
+        self.client.post(self.url,update)
+        self.enter()
+        with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:'003412')) as post:
+            self.join(method='message')
+            self.assertEqual(post.call_args.args[0],'branches/123/codes/chatpush')
+            self.assertEqual(post.call_args.args[2],self.secret)
+            self.assertFalse(Charge.objects.exists())
+        self.assertContains(self.join(otp='003412'),'/login#')
+        self.assertEqual(Grant.objects.get().method,'service')
+    def test_lookup(self):
+        link=self.link()
+        self.client.post(self.url,dict(action='settings',connection=link.pk,auto_confirm='on',template='{code}'))
+        with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:{'found':True,'name':'Secret'})):
+            response=self.enter()
+        self.assertContains(response,'/login#')
+        self.assertNotContains(response,'Secret')
+        self.assertEqual(Grant.objects.get().method,'lookup')
+        self.assertLessEqual(Binding.objects.get().until,timezone.now())
+    def test_call(self):
+        self.site.messages_enabled=False
+        self.site.save()
+        self.enter()
+        with patch('hotspot.channels.post') as post:
+            self.join(method='message')
+            post.assert_not_called()
+            post.return_value=Mock(status_code=202,json=lambda:dict(request_id='once',modem_phone='+70000000002',
+                expires_at=(timezone.now()+timedelta(seconds=120)).isoformat()))
+            self.join(method='call')
+        ch=Challenge.objects.get()
+        self.assertContains(self.client.get('/join/',**self.h),'tel:+70000000002')
+        self.assertTrue(self.join(poll=1).json()['waiting'])
+        def event(secret,number):
+            raw=json.dumps(dict(request_id='once',event='call_received',reference=ch.key,modem_phone=ch.receiver,
+                phone=number,received_at=timezone.now().isoformat())).encode()
+            sig='sha256='+hmac.digest(secret.encode(),raw,'sha256').hex()
+            return self.client.post('/callback/call/'+ch.key+'/',raw,content_type='application/json',
+                HTTP_X_GATEBOT_SIGNATURE=sig,HTTP_IDEMPOTENCY_KEY='once').status_code
+        self.assertEqual(event('wrong',self.mobile),403)
+        self.assertEqual(event(call_secret(ch.key),ch.receiver),400)
+        for i in range(2):self.assertEqual(event(call_secret(ch.key),self.mobile),204)
+        self.assertFalse(self.join(poll=1).json()['waiting'])
+        self.assertContains(self.join(),'/login#')
+        self.join()
+        self.assertEqual(Grant.objects.get().method,'call')
+    def test_documents(self):
+        creds=dict(username='owner',password='random-unit',version=self.p.pk)
+        self.assertEqual(self.client.post('/login/',creds).status_code,200)
+        for key in ('owner','consent','privacy'):
+            r=self.client.get('/terms/?section='+key)
+            self.assertNotContains(r,'offer-only')
+            self.assertEqual(r.content.decode().count('-only'),1)
+        self.assertEqual(self.client.get('/terms/?section=offer').status_code,404)
+        self.assertEqual(self.client.post('/login/',dict(creds,privacy='on')).status_code,302)
+        self.assertEqual(Acceptance.objects.get().action,'login_consent')
+        self.assertContains(self.client.get('/terms/?section=offer'),'offer-only')

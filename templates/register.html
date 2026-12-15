@@ -8,9 +8,6 @@
 {% else %}<fieldset class="stack" {% if not ready %}disabled{% endif %}>
 <label>Имя<input name="name" maxlength="100" required></label><label>Ваш телефон<input type="tel" placeholder="+7" name="phone" required></label>
 <label>Код с наклейки<input id="code" name="code" required autocomplete="off"></label>
-<input type="hidden" name="version" value="{{policy.pk}}">
-<a href="/terms/?section=privacy" target="_blank">Политика обработки данных ↗</a>
-<label><input name="privacy" type="checkbox" required> Даю <a href="/terms/?section=consent" target="_blank">согласие на обработку данных</a></label>
-<label><input name="offer" type="checkbox" required> Принимаю <a href="/terms/?section=offer" target="_blank">оферту</a></label>
+{% include "agreement.html" with owner=True %}
 {% if ready %}<script async defer src="https://smartcaptcha.cloud.yandex.ru/captcha.js"></script><div class="smart-captcha" data-sitekey="{{key}}"></div>{% endif %}
 <button>Получить SMS →</button></fieldset><script>if(location.hash){document.getElementById('code').value=location.hash.slice(1);history.replaceState(null,'','/register/')}</script>{% endif %}</form></section>{% endblock %}

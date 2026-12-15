@@ -75,7 +75,7 @@ class TestDesk(TestCase):
         self.assertEqual(self.s.duration,60)
     @override_settings(CAPTCHA='enabled',CAPTCHA_SECRET='enabled',SMS=True)
     def test_signup(self):
-        payload=dict(privacy='on',offer='on',name='Pat',code='once',phone='80000000009',version=self.p.pk)
+        payload=dict(privacy='on',name='Pat',code='once',phone='80000000009',version=self.p.pk)
         with patch('hotspot.desk.captcha',return_value=False),patch('hotspot.desk.request_code') as mock:
             self.client.post('/register/',payload)
             mock.assert_not_called()

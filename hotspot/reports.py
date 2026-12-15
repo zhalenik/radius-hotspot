@@ -20,7 +20,7 @@ def protect(v):
     v=str(v)
     return "'"+v if v.lstrip().startswith(('=','+','-','@')) or v.startswith(('\t','\r','\n')) else v
 
-methods={'test':'Пилот','sms':'SMS','return':'Повторный'}
+methods={'test':'Пилот','sms':'SMS','return':'Повторный','service':'Рассылка','call':'Звонок','lookup':'Совпадение номера без проверки'}
 @login_required
 def report(request,kind):
     q=request.POST if request.method=='POST' else request.GET
