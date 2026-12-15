@@ -11,8 +11,7 @@ else
 fi
 chown root:freerad clients.conf /run/bridge.key
 chmod 640 clients.conf /run/bridge.key
-unlink sites-enabled/default
-unlink sites-enabled/inner-tunnel
+rm -f sites-enabled/default sites-enabled/inner-tunnel mods-enabled/eap
 cp /app/deploy/site.conf sites-enabled/default
 cat > mods-enabled/hotspot <<'EOF'
 exec hotspot {

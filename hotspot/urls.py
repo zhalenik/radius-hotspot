@@ -6,4 +6,4 @@ urlpatterns=[
     path('system/',admin.site.urls),path('',v.landing),path('health/',v.health),path('radius/',v.radius),
     path('a/<slug:key>/',v.arrive),path('join/',v.join),path('terms/',v.docs),path('welcome/',v.welcome),
     path('art/<slug:key>/',v.art),path('login/',LoginView.as_view(template_name='login.html')),
-    path('logout/',LogoutView.as_view()),path('desk/',v.landing)]
+    path('logout/',LogoutView.as_view()),path('desk/',v.docs)]
