@@ -46,7 +46,7 @@ def landing(request):
 @require_POST
 def arrive(request,key):
     site=get_object_or_404(Site,key=key)
-    if cfg.PILOT_NAS==site.nas and not internal(request):
+    if (cfg.PILOT_NAS==site.nas and not internal(request)) or (internal(request) and cfg.PILOT_NAS!=site.nas):
         return HttpResponseForbidden('Откройте страницу из сети точки.')
     try:
         device=mac(request.POST.get('mac',''))
@@ -62,6 +62,7 @@ def finish(request,customer,device,ip,method,binding=None):
     with transaction.atomic():
         ticket,raw=issue(customer,device,ip,method,binding)
     request.session.pop('entry',None)
+    request.session['connected']=site.pk
     request.session.pop('challenge',None)
     response=render(request,'pass.html',{'url':'http://'+site.gateway+'/login#'+ticket.token+'.'+ticket_secret(ticket.token)})
     if raw and site.remember:
@@ -104,6 +105,8 @@ def join(request):
                 if customer:
                     customer.document=policy
                     return finish(request,customer,device,ip,'test')
+            if Customer.objects.filter(site=site,phone=number,pilot=True).exists():
+                raise ValueError('Этот номер зарезервирован. Введите свой номер телефона.')
             ch=request_code(number,scope,device,site)
             request.session['challenge']=[ch,number,policy.pk]
             return redirect('/join/')
@@ -116,7 +119,18 @@ def schedule(site):
     return [(day,(t(s[0])+' – '+t(s[1])) if s else 'Закрыто') for day,s in zip('Пн Вт Ср Чт Пт Сб Вс'.split(),site.hours)]
 
 def docs(request):
-    return render(request,'policy.html',{'doc':current_policy()})
+    return render(request,'policy.html',{'doc':current_policy(),'section':request.GET.get('section')})
 
 def welcome(request):
-    return render(request,'note.html',{'message':'Подключение выполнено. Можно пользоваться интернетом.'})
+    site=Site.objects.filter(pk=request.session.get('connected')).first()
+    if not site and internal(request):site=Site.objects.filter(nas=cfg.PILOT_NAS).first()
+    return render(request,'note.html',{'site':site,'message':'Вы в сети'})
+
+@require_POST
+def leave(request):
+    site=get_object_or_404(Site,pk=request.session.get('connected'))
+    Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),customer__site=site).update(revoked=True)
+    request.session.pop('connected',None)
+    response=redirect('http://'+site.gateway+'/logout')
+    response.delete_cookie('hs_'+site.key,samesite='Lax')
+    return response

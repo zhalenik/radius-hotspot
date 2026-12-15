@@ -60,7 +60,7 @@ def request_code(number,scope,remote,site=None):
         Retention.objects.select_for_update().get(pk=1)
         window=Challenge.objects.filter(created__gte=now-timedelta(hours=1))
         own=window.filter(number_hash=nh)
-        if own.filter(created__gte=now-timedelta(minutes=1)).exists() or own.count()>=10 or window.filter(source_hash=rh).count()>=35:
+        if own.filter(created__gte=now-timedelta(minutes=1)).exists() or own.count()>=10 or window.filter(source_hash=rh).count()>=35 or (site and window.filter(scope__startswith=f'guest:{site.pk}:').count()>=60):
             raise ValueError('Слишком много запросов. Попробуйте позже.')
         ch=Challenge.objects.create(number_hash=nh,source_hash=rh,scope=scope)
     try:

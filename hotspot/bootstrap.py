@@ -9,12 +9,12 @@ def seed():
     Retention.objects.get_or_create(pk=1,defaults={'pilot':settings.PILOT})
     if not User.objects.filter(is_superuser=True).exists():
         User.objects.create_superuser(e['ADMIN_USER'],'',e['ADMIN_PASSWORD'])
-    p,_=Plan.objects.get_or_create(title='Домашняя лаборатория',defaults={'conditions':'Пилот без реальных платежей.'})
+    p,_=Plan.objects.get_or_create(title='Старт',defaults={'conditions':'Включены гостевой Wi-Fi, конструктор и отчёты. Оплата пока не подключена.'})
     if not Policy.objects.exists():
-        Policy.objects.create(name='Пилот 1',published=True,
-            privacy='Закрытое испытание на тестовых данных. Номер, параметры устройства и время сеанса нужны для входа и проверки учёта. Не используйте личный номер.',
-            consent='Согласен на обработку тестовых данных для подключения к демонстрационной сети.',
-            offer='Демонстрационный режим. Расчёты условные, деньги не списываются.')
+        Policy.objects.create(name='Черновик',published=False,
+            privacy='Заполните данные оператора, цели, основания, сроки и контакты до публикации.',
+            consent='Укажите цели и условия согласия до публикации.',
+            offer='Добавьте условия обслуживания, оплаты и отмены.')
     if settings.PILOT_NAS:
-        s,_=Site.objects.get_or_create(nas=settings.PILOT_NAS,defaults={'key':e['PILOT_SITE'],'label':'Эфир · Лаборатория','source':e['NAS_SOURCE'],'plan':p})
+        s,_=Site.objects.get_or_create(nas=settings.PILOT_NAS,defaults={'key':e['PILOT_SITE'],'label':'Эфир','source':e['NAS_SOURCE'],'plan':p})
         if settings.PILOT:Customer.objects.get_or_create(site=s,phone=phone(e['TEST_PHONE']),defaults={'pilot':True})

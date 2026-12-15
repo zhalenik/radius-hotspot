@@ -50,4 +50,4 @@
 /interface wireless set wlan1 mode=ap-bridge ssid="__SSID__" security-profile=efir-open default-forwarding=no band=2ghz-b/g/n channel-width=20mhz frequency=auto wireless-protocol=802.11 disabled=yes
 /ip hotspot enable [find name=efir]
 
-/interface wireless enable wlan1
+/interface wireless set wlan1 wps-mode=disabled disabled=no

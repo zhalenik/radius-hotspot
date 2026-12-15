@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block content %}
+<small>ОТЧЁТЫ · МСК</small><h1>{% if people %}Клиенты и устройства{% else %}Сессии{% endif %} <em>{{page.paginator.count}}</em></h1>
+{% if people %}<p>По одной записи на каждое устройство клиента. Показан последний вход в выборке.</p>{% endif %}
+<form class="panel filters" method="get">
+<label>Точка<select name="site"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if filters.site == s.key %}selected{% endif %}>{{s.label}}</option>{% endfor %}</select></label>
+<label>Начало с<input type="date" name="start" value="{{filters.start}}"></label>
+<label>По дату<input type="date" name="finish" value="{{filters.finish}}"></label>
+<label>Способ<select name="method"><option value="">Все способы</option>{% for k,v in methods.items %}<option value="{{k}}" {% if filters.method == k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+<label>Сессия<select name="state"><option value="">Все состояния</option><option value="open" {% if filters.state == 'open' %}selected{% endif %}>В сети</option><option value="closed" {% if filters.state == 'closed' %}selected{% endif %}>Закрыта точно</option><option value="lost" {% if filters.state == 'lost' %}selected{% endif %}>Оценка</option></select></label>
+<label>Телефон<input name="phone" value="{{filters.phone}}" placeholder="{% if user.is_superuser %}+7…{% else %}Последние 4 цифры{% endif %}"></label>
+<label>Устройство<input name="mac" value="{{filters.mac}}" placeholder="{% if user.is_superuser %}MAC{% else %}XX:XX{% endif %}"></label>
+<label>Клиент<input name="client" value="{{filters.client}}" placeholder="ID" inputmode="numeric"></label>
+<button>Применить</button><a href="?">Сбросить</a></form>
+<details class="panel"><summary>Экспорт CSV · {{page.paginator.count}} строк</summary>
+<form method="post">{% csrf_token %}{% for k,v in filters.items %}{% if k != 'col' %}<input type="hidden" name="{{k}}" value="{{v}}">{% endif %}{% endfor %}
+<div class="tools">{% for k,name in fields.items %}<label><input type="checkbox" name="col" value="{{k}}" checked> {{name}}</label>{% endfor %}</div>
+<button>Скачать выбранные столбцы ↓</button></form></details>
+<div class="sheet"><table><thead><tr>{% if people %}<th>Действия</th>{% endif %}{% for name in fields.values %}<th>{{name}}</th>{% endfor %}</tr></thead><tbody>
+{% for cells,bid in rows %}<tr>{% if people %}<td>{% if bid %}<form action="/desk/revoke/{{bid}}/" method="post">{% csrf_token %}<button class="light">Отозвать</button></form>{% else %}—{% endif %}</td>{% endif %}
+{% for val in cells %}<td>{% if val == 'В сети' %}<span class="badge">{{val}}</span>{% else %}{{val|default_if_none:'—'}}{% endif %}</td>{% endfor %}</tr>
+{% empty %}<tr><td colspan="12">Нет записей. Измените фильтры.</td></tr>{% endfor %}</tbody></table></div>
+<div class="tools">{% if page.has_previous %}<a href="?{{query}}&page={{page.previous_page_number}}">← Назад</a>{% endif %} Страница {{page.number}} из {{page.paginator.num_pages}} {% if page.has_next %}<a href="?{{query}}&page={{page.next_page_number}}">Далее →</a>{% endif %}</div>{% endblock %}

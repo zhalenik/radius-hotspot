@@ -1,1 +1,6 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эфир</title><body style="background:#172a27;color:#edffae;font:18px system-ui;max-width:520px;margin:25vh auto;padding:26px"><strong>◉ Эфир</strong><h1>{{message}}</h1></body></html>
+<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эфир · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css"></head>
+<body style="--paper:#143d34;--ink:#f6f5eb;--accent:#d5fa79;--radius:22px"><main style="padding-top:15vh"><header><b>◉ {{site.label|default:'Эфир'}}</b><span>Wi-Fi</span></header><h1>{{message}}</h1>
+{% if site %}<p>Можно пользоваться интернетом. Чтобы войти с другим номером, завершите подключение здесь.</p>
+{% if request.session.connected %}<form method="post" action="/leave/">{% csrf_token %}<button>Выйти и забыть устройство <span>↗</span></button></form>
+{% else %}<a href="http://{{site.gateway}}/logout">Завершить подключение →</a>{% endif %}
+{% else %}<p>Если окно входа закрылось, переподключитесь к сети.</p>{% endif %}</main></body></html>

@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block content %}
+<small>{{site.label}} · КОНСТРУКТОР</small><h1>Портал входа</h1>
+<button type="button" class="mobile-preview light" id="toggle">Предпросмотр ↗</button>
+<form class="studio" method="post" enctype="multipart/form-data" id="design">{% csrf_token %}
+<div class="edit"><section class="panel"><small>01 / СТИЛЬ</small><h2>Палитра</h2>
+<div class="tools">{% for name,colors in presets %}<button type="button" class="swatch" data-colors="{{colors}}" style="--s:{{colors|slice:'16:'}};--i:{{colors|slice:'8:15'}}">{{name}}</button>{% endfor %}</div>
+<div class="colors">{% for name,label,value in colors %}<label>{{label}}<input type="color" name="{{name}}" value="{{value}}"></label>{% endfor %}</div>
+<div class="duo tools"><label>Композиция<select name="layout"><option value="classic">Журнал</option><option value="center" {% if style.layout == 'center' %}selected{% endif %}>По центру</option><option value="compact" {% if style.layout == 'compact' %}selected{% endif %}>Компактная</option></select></label>
+<label>Шрифт<select name="font"><option value="sans">Гротеск</option><option value="serif" {% if style.font == 'serif' %}selected{% endif %}>Классический</option><option value="mono" {% if style.font == 'mono' %}selected{% endif %}>Моноширинный</option></select></label>
+<label>Фото<select name="align"><option value="left">Левая часть</option><option value="center" {% if style.align == 'center' %}selected{% endif %}>По центру</option><option value="right" {% if style.align == 'right' %}selected{% endif %}>Правая часть</option></select></label>
+<label>Скругление<input type="range" min="0" max="40" name="radius" value="{{style.radius|default_if_none:'22'}}"></label></div></section>
+<details class="panel" open><summary>02 / Тексты и акция</summary><div class="stack">
+{% for name,label,n,value in texts %}<label>{{label}}{% if n > 100 %}<textarea name="{{name}}" maxlength="{{n}}">{{value}}</textarea>{% else %}<input name="{{name}}" maxlength="{{n}}" value="{{value}}">{% endif %}</label>{% endfor %}
+<label>Баннер · PNG, JPG, WebP до 4 МБ<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>{% if site.image %}<label><input name="remove" type="checkbox"> Убрать фото</label>{% endif %}<label><input type="checkbox" name="hide_banner" {% if style.hide_banner %}checked{% endif %}> Скрыть баннер</label></div></details>
+<details class="panel"><summary>03 / Расписание и доступ</summary><div class="stack">
+<div class="duo"><label>Длительность, мин<input name="duration" type="number" min="1" max="10080" required value="{{site.duration}}"></label>
+<label>Запоминать, дней<input name="remember" type="number" min="0" max="365" required value="{{site.remember}}"></label></div>
+<label>Часовой пояс<input name="zone" required value="{{site.zone}}"></label><label><input name="always" type="checkbox" {% if not site.hours %}checked{% endif %}> Круглосуточно</label>
+<div id="days">{% for i,day,on,a,b in days %}<div class="day"><label><input type="checkbox" name="day{{i}}" {% if on %}checked{% endif %}>{{day}}</label><input type="time" aria-label="С {{day}}" name="a{{i}}" value="{{a}}"><input type="time" aria-label="По {{day}}" name="b{{i}}" value="{{b}}"></div>{% endfor %}<p>Снимите отметку для выходного. Если конец раньше начала, интервал продолжится после полуночи. Одинаковое время означает сутки.</p></div></div></details>
+<button class="save">Опубликовать изменения ↗</button></div>
+<aside class="preview"><small>ПРЕДПРОСМОТР · 390 PX</small><div class="device"><iframe title="Предпросмотр формы" src="/desk/preview/{{site.key}}/"></iframe></div></aside></form>
+<script src="/static/design.js"></script>{% endblock %}
