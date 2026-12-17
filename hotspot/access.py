@@ -103,6 +103,7 @@ def authorize(site,d):
     if not g or (d.get('ip') and d['ip']!=g.ip):return 0
     if g.binding.customer.blocked:return 0
     if g.method=='lookup' and not site.auto_confirm:return 0
+    if site.only_clients and g.method=='return':return 0
     if g.binding.customer.pilot and (not pilot(site) or d.get('source',site.source)!=site.source):return 0
     if g.method=='return' and not recent(g.binding):return 0
     if not hmac.compare_digest(ticket_secret(g.token),d['pass']):return 0
@@ -169,4 +170,4 @@ def cleanup(now=None):
     Challenge.objects.filter(kind='call',expires__lt=now-timedelta(minutes=5)).exclude(payload=None).update(payload=None)
     Grant.objects.filter(expires__lt=age(1)).exclude(token__in=Visit.objects.filter(end=None).values('token')).delete()
     Binding.objects.filter(Q(until__lt=age(policy.bindings))|Q(revoked=True,created__lt=age(policy.bindings))).exclude(grant__isnull=False).delete()
-    Customer.objects.filter(last__lt=age(policy.clients),pilot=False,binding__isnull=True).delete()
+    Customer.objects.filter(last__lt=age(policy.clients),pilot=False,blocked=False,binding__isnull=True).delete()

@@ -174,7 +174,10 @@ def design(request,key):
             mode=p.get('landing_mode',site.landing_mode)
             url=p.get('landing_url',site.landing_url).strip()
             if mode not in ('standard','ad','html','url') or len(url)>1000:raise ValueError()
-            if url or mode=='url':URLValidator(schemes=['https'])(url)
+            if url or mode=='url':
+                from urllib.parse import urlsplit
+                URLValidator(schemes=['https'])(url)
+                if urlsplit(url).username is not None:raise ValueError()
             values=dict(theme=t,landing_mode=mode,landing_url=url)
             upload=request.FILES.get('landing_html')
             if upload:

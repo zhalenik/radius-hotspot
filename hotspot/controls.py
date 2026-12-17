@@ -79,6 +79,7 @@ def guard(request,key=None):
                 if mode not in ('off','ban','email') or not 1<=threshold<=10000:raise ValueError()
                 if mode=='email' or email:validate_email(email)
                 if mode=='email' and not ready:raise ValidationError('Сначала настройте почту в системном кабинете.')
+                if len(email)>254:raise ValidationError('Слишком длинный адрес.')
                 points.filter(pk=site.pk).update(guard=mode,threshold=threshold,notify_email=email)
                 messages.success(request,'Правила сохранены.')
             return redirect(request.path)

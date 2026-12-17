@@ -30,7 +30,7 @@ def check(site):
     try:
         with closing(connect(site)) as api:
             wifi=radio(api)
-            hs=rows(api,'/ip/hotspot','interface,disabled,invalid',interface='wlan1')
+            hs=rows(api,'/ip/hotspot','interface,disabled,invalid,name',interface='wlan1',name='efir')
             state.update(reachable=True,wifi_ready=bool(wifi and any(not r.get('disabled') and not r.get('invalid') for r in hs)))
             if wifi:state['wifi_name']=wifi['ssid']
             for addr in ('1.1.1.1','8.8.8.8'):
@@ -97,7 +97,10 @@ def operation(task):
 def guard_check(site,customer,at):
     if site.guard=='off' or not customer:return
     customer=Customer.objects.select_for_update().get(pk=customer.pk)
-    if customer.blocked or (customer.alerted_at and customer.alerted_at>at-timedelta(days=7)):return
+    if customer.blocked:
+        Task.objects.create(site=site,action='kick',value=str(customer.pk))
+        return
+    if customer.alerted_at and customer.alerted_at>at-timedelta(days=7):return
     count=Visit.objects.filter(customer=customer,site=site,start__gt=at-timedelta(days=7)).count()
     if count<site.threshold:return
     customer.alerted_at=at

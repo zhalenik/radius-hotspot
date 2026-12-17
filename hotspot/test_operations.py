@@ -54,7 +54,6 @@ class OperationsTests(TestCase):
             guard_check(self.s,self.c,self.now)
             self.c.refresh_from_db()
             self.assertEqual(self.c.blocked,delta==0)
-        guard_check(self.s,self.c,self.now)
         self.assertEqual(Task.objects.get().action,'kick')
         self.client.post(url,dict(unblock=self.c.pk))
         self.c.refresh_from_db()
@@ -75,6 +74,7 @@ class OperationsTests(TestCase):
     def test_router(self):
         url='/desk/router/'+self.s.key+'/'
         self.assertTrue(self.s.open_now)
+        self.assertEqual(self.client.get('/desk/live/').json()['online'],1)
         with self.assertRaises(ValueError):validate_ssid('я'*17)
         self.assertEqual(self.client.post(url,dict(action='speed')).status_code,200)
         self.assertEqual(self.client.post(url,dict(action='speed')).status_code,400)

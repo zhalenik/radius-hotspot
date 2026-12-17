@@ -124,6 +124,14 @@ class VerificationTests(TestCase):
         self.assertContains(self.join(),'/login#')
         self.join()
         self.assertEqual(Grant.objects.get().method,'call')
+        from .access import authorize,accounting,ticket_secret
+        g=Grant.objects.get()
+        d=dict(user=g.token,mac=g.binding.mac,ip=g.ip,sid='call',status='Start')
+        d['pass']=ticket_secret(g.token)
+        self.assertGreater(authorize(self.site,d),0)
+        accounting(self.site,d)
+        self.assertEqual(reopen()['Location'],'/welcome/')
+        self.assertEqual(Visit.objects.count(),1)
     @override_settings(CALLS=False)
     def test_calls_only_use_system_key(self):
         self.link()

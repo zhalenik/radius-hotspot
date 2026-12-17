@@ -4,8 +4,24 @@ from zoneinfo import ZoneInfo
 from django.db.models import Q,Sum,Min
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.cache import never_cache
+from django.http import JsonResponse
 from django.contrib import messages
 from .models import Visit,Traffic
+from .reports import sites
+
+@login_required
+@never_cache
+def counters(request):
+    allowed=sites(request.user)
+    if request.GET.get('site'):allowed=allowed.filter(key=request.GET['site'])
+    selected=list(allowed)
+    active=Visit.objects.filter(site__in=selected,end=None,last__gt=timezone.now()-timedelta(seconds=210)).exclude(customer=None).values('customer_id').distinct().count()
+    return JsonResponse(dict(clients=active,online=sum(s.online for s in selected),points=[
+        dict(key=s.key,online=s.online,ready=s.wifi_ready,connected=s.connected,internet=s.internet,open=s.open_now,
+             allowed=bool(s.lifetime()),seen=s.seen.astimezone(ZoneInfo(s.zone)).strftime('%d.%m %H:%M') if s.seen else '',name=s.wifi_name)
+        for s in selected]))
 
 def next_month(d):
     return (d.replace(day=1)+timedelta(days=32)).replace(day=1)
@@ -75,6 +91,8 @@ def overview(request,points):
     samples=Traffic.objects.filter(visit__site__in=selected,hour__gte=start,hour__lt=end)
     for row in samples.values('hour').annotate(d=Sum('down'),u=Sum('up')).iterator():add(row['hour'],row['d'],row['u'])
     for s,down,up in visits.filter(traffic=None,start__gte=start,start__lt=end).values_list('start','tx','rx').iterator():add(s,down,up)
+    from .controls import ZONES
+    zone=dict(ZONES).get(tz.key,tz.key).split(' · ')[0]
     return dict(points=points,selected=selected,site=site,chart=data,totals=[sum(r[1] for r in data),total,sum(r[3] for r in data),sum(r[4] for r in data)],
         online=online.exclude(customer=None).values('customer_id').distinct().count(),connected=sum(p.online for p in selected),
-        period=period,periods=[(k,v[0]) for k,v in ranges.items()],start=a.isoformat(),end=b.isoformat(),group=group,zone=tz.key)
+        period=period,periods=[(k,v[0]) for k,v in ranges.items()],start=a.isoformat(),end=b.isoformat(),group=group,zone=zone)

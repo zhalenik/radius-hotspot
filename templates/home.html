@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block content %}{% load tz %}
 <div class="headline"><div><small>{% if user.is_superuser %}Системный кабинет{% else %}Гостевой Wi-Fi{% endif %}</small><h1>Обзор сети</h1></div>
 <div class="picker"><select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.label}}</option>{% endfor %}</select></div></div>
-<div class="live"><a href="/desk/clients/?site={{site.key}}"><i></i>Клиентов в сети<strong>{{online}}</strong></a><a href="#points"><i></i>Точек в сети<strong>{{connected}} <span>/ {{selected|length}}</span></strong></a></div>
+<div class="live"><a href="/desk/clients/?state=open&amp;site={{site.key}}"><i></i>Клиентов в сети<strong id="active-clients">{{online}}</strong></a><a href="#points"><i></i>Точек в сети<strong><b id="active-sites" style="font-weight:inherit">{{connected}}</b> <span>/ {{selected|length}}</span></strong></a></div>
 <section class="panel calendar"><form id="period">
 <div class="headline"><div class="pills">{% for k,name in periods %}<button name="period" value="{{k}}" {% if k == period %}class="current"{% endif %}>{{name}}</button>{% endfor %}</div>
 <select name="group" aria-label="Интервал"><option value="hour" {% if group == 'hour' %}selected{% endif %}>По часам</option><option value="day" {% if group == 'day' %}selected{% endif %}>По дням</option><option value="month" {% if group == 'month' %}selected{% endif %}>По месяцам</option></select></div>
@@ -12,7 +12,7 @@
 {{chart|json_script:"chart"}}<p class="fine">Сессия учитывается в каждом интервале, когда она была активна. Новые клиенты определяются по первому входу в сохранённой истории.</p>
 <div class="headline" id="points"><h2>Точки Wi-Fi</h2><div class="tools">{% if user.is_superuser %}<a class="btn light" href="/system/hotspot/site/add/">Создать точку ↗</a>{% endif %}<a class="btn" href="#claim">＋ Привязать</a></div></div>
 {% if qr %}<section class="panel"><h2>{{point.label}}</h2><p>Передайте владельцу приватно. Предыдущий код аннулирован.</p><img width="220" src="data:image/png;base64,{{qr}}" alt="QR для привязки"><p><code>{{key}}</code></p></section>{% endif %}
-<div class="cards">{% for s in selected %}<section class="panel point">
+<div class="cards">{% for s in selected %}<section class="panel point" data-point="{{s.key}}">
 <div class="headline"><div class="net {% if s.online %}up{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2q-10 10 0 20q10-10 0-20"/></svg>{% if s.connected %}{% if s.internet %}Интернет есть{% else %}Нет интернета{% endif %}{% elif s.seen %}Нет связи{% else %}Связь не проверена{% endif %}</div>
 <span class="badge {% if not s.open_now %}muted{% endif %}">{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% elif s.connected and not s.wifi_ready %}Wi-Fi выключен{% else %}Вход недоступен{% endif %}</span></div>
 <h2>{{s.label}}</h2><p>{% if s.wifi_name %}SSID · <span class="wifi">{{s.wifi_name}}</span>{% else %}Сеть не настроена{% endif %}{% if s.seen %} · Проверка {% timezone s.zone %}{{s.seen|date:"d.m H:i"}}{% endtimezone %}{% endif %}</p>

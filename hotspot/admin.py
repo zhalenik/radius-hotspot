@@ -13,6 +13,8 @@ class Sites(admin.ModelAdmin):
     list_display=['label','nas','owner','active','remember','plan']
     search_fields=['label','nas']
     list_filter=['active','plan']
+    def get_exclude(self,request,obj=None):
+        return ('source',) if obj and obj.tunnel else ()
     readonly_fields=['theme','hours','delivery','wifi_name','seen','internet']
 
 @admin.register(Binding)

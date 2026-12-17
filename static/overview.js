@@ -38,6 +38,38 @@ document.querySelectorAll('.chart').forEach((el,k)=>{
  const best=data.reduce((a,b)=>(traffic?b[3]+b[4]>a[3]+a[4]:b[k+1]>a[k+1])?b:a);
  tip.textContent=data.some(r=>r[k+1]||(traffic&&r[4]))?'Пик · '+area.children[data.indexOf(best)].getAttribute('aria-label'):'Нет данных за период';
 });
+async function refreshCounters(){
+ if(document.hidden)return;
+ try{
+  const result=await fetch('/desk/live/?site='+encodeURIComponent(period.elements.site.value));
+  if(!result.ok)return;
+  const stats=await result.json();
+  document.querySelector('#active-clients').textContent=stats.clients;
+  document.querySelector('#active-sites').textContent=stats.online;
+  for(const s of stats.points){
+   const el=document.querySelector('.point[data-point="'+CSS.escape(s.key)+'"]');
+   if(!el)continue;
+   const net=el.querySelector('.net'),badge=el.querySelector('.badge');
+   net.classList.toggle('up',s.online);
+   net.lastChild.textContent=s.connected?(s.internet?'Интернет есть':'Нет интернета'):(s.seen?'Нет связи':'Связь не проверена');
+   badge.classList.toggle('muted',!s.open);
+   badge.textContent=s.open?'Вход открыт':!s.allowed?'Вход закрыт':s.connected&&!s.ready?'Wi-Fi выключен':'Вход недоступен';
+   const wifi=el.querySelector('.wifi');
+   if(wifi){
+    wifi.textContent=s.name;
+    if(wifi.nextSibling)wifi.nextSibling.textContent=' · Проверка '+s.seen;
+   }
+   const commands=el.querySelector('.commands');
+   if(commands){
+    commands.hidden=!(s.connected&&s.ready);
+    const speed=commands.querySelector('button');
+    if(!speed.dataset.busy)speed.disabled=!s.internet;
+   }
+  }
+ }catch{}
+}
+setInterval(refreshCounters,60000);
+document.addEventListener('visibilitychange',refreshCounters);
 const claim=document.querySelector('#claim');
 function reveal(){
  const key=location.hash.slice(1);
@@ -51,7 +83,7 @@ window.addEventListener('hashchange',reveal);reveal();
 for(const form of document.querySelectorAll('.command'))form.onsubmit=async e=>{
  e.preventDefault();
  const card=form.closest('.point'),output=card.querySelector('output'),button=form.querySelector('button');
- button.disabled=true;output.textContent='Выполняем команду…';
+ button.dataset.busy='1';button.disabled=true;output.textContent='Выполняем команду…';
  try{
   const req=await fetch(form.action,{method:'POST',body:new FormData(form)});
   const job=await req.json();
@@ -69,5 +101,5 @@ for(const form of document.querySelectorAll('.command'))form.onsubmit=async e=>{
   }
   output.textContent='Обновите страницу для проверки результата.';
  }catch{output.textContent='Нет связи с сервером.'}
- finally{button.disabled=false}
+ finally{delete button.dataset.busy;button.disabled=false}
 };

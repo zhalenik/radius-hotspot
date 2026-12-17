@@ -66,6 +66,11 @@ def arrive(request,key):
     request.session['entry']=[site.pk,device,ip,timezone.now().timestamp(),internal(request)]
     scope=f'guest:{site.pk}:{device}:{ip}'
     pending_call=active_call(scope)
+    if not pending_call and internal(request):
+        from datetime import timedelta
+        pending_call=Challenge.objects.filter(scope=scope,kind='call',used=True,payload__isnull=False,
+            ticket__used__gt=timezone.now()-timedelta(seconds=60),ticket__binding__revoked=False,
+            ticket__token__in=Visit.objects.filter(site=site,mac=device,ip=ip,end=None).values('token')).first()
     if pending_call:
         request.session['pending']=redial.unpack(pending_call)[:4]
         request.session['challenge']=[pending_call.key,'call']
@@ -219,7 +224,9 @@ def ad_content(request):
 @never_cache
 def welcome(request):
     site=Site.objects.filter(pk=request.session.get('connected')).first()
-    if not site and internal(request):site=Site.objects.filter(nas=cfg.PILOT_NAS).first()
+    if not site and internal(request):
+        site=Site.objects.filter(nas=cfg.PILOT_NAS).first()
+        if site:request.session['connected']=site.pk
     fresh=request.session.pop('after_login',False)
     if site and fresh and site.landing_mode=='url' and site.landing_url and not request.GET.get('stay'):
         return redirect(site.landing_url)
