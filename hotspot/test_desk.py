@@ -67,6 +67,10 @@ class TestDesk(TestCase):
         data=dict(radius='0',layout='compact',remember='0',duration='60',day0='on',a0='21:00',b0='02:00',promo='<i>ok</i>')
         self.assertRedirects(self.client.post(url,data),url)
         self.s.refresh_from_db()
+        self.assertFalse(self.s.hours)
+        schedule='/desk/schedule/'+self.s.key+'/'
+        self.assertRedirects(self.client.post(schedule,dict(data,zone='Europe/Moscow')),schedule)
+        self.s.refresh_from_db()
         self.assertEqual(self.s.hours,[[1260,120]]+[None]*6)
         self.assertEqual(self.s.remember,0)
         self.assertContains(self.client.get('/desk/preview/'+self.s.key+'/'),'&lt;i&gt;ok')
@@ -75,7 +79,7 @@ class TestDesk(TestCase):
         self.assertEqual(self.s.duration,60)
     @override_settings(CAPTCHA='enabled',CAPTCHA_SECRET='enabled',SMS=True)
     def test_signup(self):
-        payload=dict(privacy='on',name='Pat',code='once',phone='80000000009',version=self.p.pk)
+        payload=dict(privacy='on',name='Pat',phone='80000000009',version=self.p.pk)
         with patch('hotspot.desk.captcha',return_value=False),patch('hotspot.desk.request_code') as mock:
             self.client.post('/register/',payload)
             mock.assert_not_called()
@@ -83,6 +87,9 @@ class TestDesk(TestCase):
             self.client.post('/register/',payload)
         with patch('hotspot.desk.confirm',return_value=True):
             self.assertRedirects(self.client.post('/register/',dict(otp='000000',password=secrets.token_urlsafe(24))),'/desk/')
+        self.new.refresh_from_db()
+        self.assertIsNone(self.new.owner)
+        self.client.post('/desk/',dict(code='once'))
         self.new.refresh_from_db()
         self.assertEqual(self.new.owner.username,'+70000000009')
         self.assertFalse(self.new.owner.is_staff)

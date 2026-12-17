@@ -4,7 +4,9 @@ function refresh(){
     const link=f.connection.selectedOptions[0].dataset;
     f.delivery.options[1].disabled=link.delivery!=='1';
     f.auto_confirm.disabled=link.lookup!=='1';
-    if(f.auto_confirm.disabled)f.auto_confirm.checked=false;
+    f.only_clients.disabled=f.auto_confirm.disabled;
+    if(f.auto_confirm.disabled){f.auto_confirm.checked=false;f.only_clients.checked=false}
+    if(f.delivery.value==='service'&&f.delivery.options[1].disabled){f.delivery.value='sms';f.messages_enabled.checked=false}
   }
   const value=message.value, preview=value.replaceAll('{code}','084261').replaceAll('{branch_name}',form.dataset.point);
   document.querySelector('#cost').textContent=f.delivery.value==='sms'?'· SMS тарифицируется':'· через сервис рассылки';

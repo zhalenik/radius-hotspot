@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block content %}
+{% include 'pointnav.html' with title='Расписание' %}
+<form method="post" class="cards">{% csrf_token %}
+<section class="panel"><h2>Рабочие часы</h2><p>Используется местное время точки.</p>
+<div class="stack"><label>Часовой пояс<select name="zone">{% for value,name in zones %}<option value="{{value}}" {% if site.zone == value %}selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<label><input name="always" type="checkbox" {% if not site.hours %}checked{% endif %}> Круглосуточно</label>
+<div id="days">{% for i,day,on,a,b in days %}<div class="day"><label><input type="checkbox" name="day{{i}}" {% if on %}checked{% endif %}>{{day}}</label><input type="time" aria-label="С {{day}}" name="a{{i}}" value="{{a}}"><input type="time" aria-label="По {{day}}" name="b{{i}}" value="{{b}}"></div>{% endfor %}
+<p>Если конец раньше начала, работа продолжится после полуночи. Одинаковое время означает сутки. Снимите отметку для выходного.</p></div></div></section>
+<section class="panel stack"><h2>Правила доступа</h2>
+<label>Длительность сессии, мин<input name="duration" type="number" min="1" max="10080" required value="{{site.duration}}"></label>
+<label>Запоминать устройство, дней<input name="remember" type="number" min="0" max="365" required value="{{site.remember}}"></label>
+<p>При закрытии сети сессии завершатся, даже если время доступа ещё не истекло. Укажите 0 дней, чтобы запрашивать подтверждение при каждом входе.</p>
+<button>Сохранить расписание</button></section></form>{% endblock %}

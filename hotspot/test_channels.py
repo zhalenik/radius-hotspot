@@ -25,12 +25,13 @@ class VerificationTests(TestCase):
     def link(self):
         self.client.force_login(self.owner)
         with patch('hotspot.channels.post',return_value=Mock(status_code=400)):
-            for branch in [123,456]:
-                self.assertEqual(self.client.post(self.url,dict(action='connect',branch=branch,secret=self.secret)).status_code,302)
-        link=self.site.connections.get(branch=123)
+            for i,secret in enumerate([self.secret,self.secret+'2']):
+                self.assertEqual(self.client.post(self.url,dict(action='connect',provider='gatebot',title=str(i),secret=secret)).status_code,302)
+        link=self.site.connections.get(title='0')
         self.assertNotContains(self.client.get(self.url),self.secret)
         self.assertNotIn(self.secret.encode(),bytes(link.credential))
         self.assertEqual(vault().decrypt(bytes(link.credential)),self.secret.encode())
+        self.verify=self.url.replace('integrations','verification')
         return link
     @patch('hotspot.channels.post')
     def test_choice_and_template(self,post):
@@ -53,20 +54,29 @@ class VerificationTests(TestCase):
         self.assertEqual(self.client.post(self.url,dict(action='remove',remove=foreign.pk)).status_code,404)
         self.assertEqual(self.client.get('/desk/integrations/'+other.key+'/').status_code,404)
         update=dict(action='settings',connection=link.pk,delivery='service',messages_enabled='on',template='{branch_name} {code}')
-        self.assertEqual(self.client.post(self.url,dict(update,connection=foreign.pk)).status_code,404)
-        self.assertContains(self.client.post(self.url,dict(update,template='{code} {bad}')),'Добавьте тег')
-        self.client.post(self.url,update)
+        self.assertEqual(self.client.post(self.verify,dict(update,connection=foreign.pk)).status_code,404)
+        self.assertContains(self.client.post(self.verify,dict(update,template='{code} {bad}')),'Добавьте тег')
+        self.client.post(self.verify,update)
         self.enter()
         with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:'003412')) as post:
             self.join(method='message')
-            self.assertEqual(post.call_args.args[0],'branches/123/codes/chatpush')
+            self.assertEqual(post.call_args.args[0],'codes')
             self.assertEqual(post.call_args.args[2],self.secret)
             self.assertFalse(Charge.objects.exists())
         self.assertContains(self.join(otp='003412'),'/login#')
         self.assertEqual(Grant.objects.get().method,'service')
+    def test_only_clients(self):
+        link=self.link()
+        self.client.post(self.verify,dict(action='settings',connection=link.pk,only_clients='on',template='{code}'))
+        with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:{'found':False})) as post:
+            self.assertContains(self.enter(),'Эта сеть для клиентов')
+            self.assertEqual(post.call_args.args[0],'clients/lookup')
+        self.assertFalse(Grant.objects.exists())
+        self.assertFalse(self.client.session.get('pending'))
+
     def test_lookup(self):
         link=self.link()
-        self.client.post(self.url,dict(action='settings',connection=link.pk,auto_confirm='on',template='{code}'))
+        self.client.post(self.verify,dict(action='settings',connection=link.pk,auto_confirm='on',template='{code}'))
         with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:{'found':True,'name':'Secret'})):
             response=self.enter()
         self.assertContains(response,'/login#')
@@ -74,6 +84,7 @@ class VerificationTests(TestCase):
         self.assertEqual(Grant.objects.get().method,'lookup')
         self.assertLessEqual(Binding.objects.get().until,timezone.now())
     def test_call(self):
+        self.site.tunnel='192.0.2.77'
         self.site.messages_enabled=False
         self.site.save()
         self.enter()
@@ -86,6 +97,12 @@ class VerificationTests(TestCase):
         ch=Challenge.objects.get()
         self.assertContains(self.client.get('/join/',**self.h),'tel:+70000000002')
         self.assertTrue(self.join(poll=1).json()['waiting'])
+        from django.test import Client
+        def reopen():
+            browser=Client()
+            browser.post('/a/'+self.site.key+'/',dict(mac='02:00:00:00:00:01',ip='10.5.50.4'),**self.h)
+            return browser.get('/join/',**self.h)
+        self.assertContains(reopen(),'tel:+70000000002')
         def event(secret,number):
             raw=json.dumps(dict(request_id='once',event='call_received',reference=ch.key,modem_phone=ch.receiver,
                 phone=number,received_at=timezone.now().isoformat())).encode()
@@ -95,18 +112,28 @@ class VerificationTests(TestCase):
         self.assertEqual(event('wrong',self.mobile),403)
         self.assertEqual(event(call_secret(ch.key),ch.receiver),400)
         for i in range(2):self.assertEqual(event(call_secret(ch.key),self.mobile),204)
+        self.assertEqual(Task.objects.get().action,'login')
+        self.assertContains(reopen(),'/login#')
+        self.assertEqual(Grant.objects.count(),1)
         self.assertFalse(self.join(poll=1).json()['waiting'])
+        from .operations import operation
+        with patch('hotspot.operations.connect') as connect,patch('hotspot.operations.rows',return_value=[{'server':'efir','mac-address':'02:00:00:00:00:01'}]):
+            operation(Task.objects.get())
+            self.assertEqual(connect.return_value.call_args.args[0],'/ip/hotspot/active/login')
+            self.assertEqual(connect.return_value.call_args.kwargs['ip'],'10.5.50.4')
         self.assertContains(self.join(),'/login#')
         self.join()
         self.assertEqual(Grant.objects.get().method,'call')
     @override_settings(CALLS=False)
-    def test_calls_can_use_branch_permission(self):
+    def test_calls_only_use_system_key(self):
         self.link()
+        ServiceConfig.objects.create(pk=1,token=vault().encrypt(b'system'))
+        Retention.objects.update(calls_ready=True)
         self.enter()
         self.assertContains(self.client.get('/join/',**self.h),'Подтвердить звонком')
         with patch('hotspot.channels.post',return_value=Mock(status_code=503)) as post:
             self.join(method='call')
-            self.assertEqual(post.call_args.args[2],self.secret)
+            self.assertEqual(post.call_args.args[2],'system')
 
     @override_settings(CALLS=False)
     def test_refresh_permission(self):
@@ -119,12 +146,12 @@ class VerificationTests(TestCase):
 
     def test_documents(self):
         creds=dict(username='owner',password='random-unit',version=self.p.pk)
-        self.assertEqual(self.client.post('/login/',creds).status_code,200)
+        self.assertNotContains(self.client.get('/login/'),'privacy')
         for key in ('owner','consent','privacy'):
             r=self.client.get('/terms/?section='+key)
             self.assertNotContains(r,'offer-only')
             self.assertEqual(r.content.decode().count('-only'),1)
         self.assertEqual(self.client.get('/terms/?section=offer').status_code,404)
-        self.assertEqual(self.client.post('/login/',dict(creds,privacy='on')).status_code,302)
-        self.assertEqual(Acceptance.objects.get().action,'login_consent')
+        self.assertEqual(self.client.post('/login/',creds).status_code,302)
+        self.assertFalse(Acceptance.objects.exists())
         self.assertContains(self.client.get('/terms/?section=offer'),'offer-only')

@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block content %}
+{% include 'pointnav.html' with title='Сторож' %}
+<div class="cards"><section class="panel"><h2>Частые подключения</h2><p>Считаем входы с одного номера за последние семь суток. При достижении порога правило сработает один раз за неделю.</p>
+<form class="stack" method="post">{% csrf_token %}
+<label>Действие<select name="guard"><option value="off">Выключен</option><option value="email" {% if site.guard == 'email' %}selected{% endif %}>Написать администратору</option><option value="ban" {% if site.guard == 'ban' %}selected{% endif %}>Заблокировать клиента</option></select></label>
+<label>Порог входов за 7 дней<input type="number" min="1" max="10000" required name="threshold" value="{{site.threshold}}"></label>
+<label>Почта администратора<input type="email" name="email" value="{{site.notify_email|default:user.email}}" maxlength="254"></label>
+<p>{% if ready %}В письме будут последние четыре цифры номера, число входов и ссылка на клиента в кабинете.{% else %}Для писем нужно настроить SMTP в системном кабинете.{% endif %}</p>
+<button>Сохранить правило</button></form></section>
+<div><section class="panel"><h2>Заблокированные</h2>
+{% for c in blocked %}<form method="post" class="headline event">{% csrf_token %}<span>№ {{c.pk}} · ••• {{c.phone|slice:'-4:'}}</span><button class="light" name="unblock" value="{{c.pk}}">Вернуть доступ</button></form>{% empty %}<p>Блокировок нет</p>{% endfor %}</section>
+<section class="panel"><h2>События за неделю</h2>{% for e in events %}<div class="event"><small>{{e.created|date:"d.m H:i"}} · № {{e.value}}</small><br>{{e.result|default:"В очереди"}}</div>{% empty %}<p>Срабатываний пока нет</p>{% endfor %}</section></div></div>{% endblock %}

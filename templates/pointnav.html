@@ -1,0 +1,2 @@
+<div class="headline"><div><small>Управление точкой</small><h1>{{title}}</h1></div>
+{% if site %}<div class="picker"><select aria-label="Точка Wi-Fi" data-switch>{% for s in points %}<option value="/desk/{{section}}/{{s.key}}/" {% if s.pk == site.pk %}selected{% endif %}>{{s.label}}</option>{% endfor %}</select></div>{% endif %}</div>

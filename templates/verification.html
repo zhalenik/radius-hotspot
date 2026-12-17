@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% block content %}
+{% include 'pointnav.html' with title='Подтверждение' %}
+{% if not site %}<a href="/desk/">Добавьте точку →</a>{% else %}
+<div><form class="cards" id="channels" data-point="{{site.label}}" method="post">{% csrf_token %}<section class="panel"><h2>Подтверждение номера</h2>
+<p>{% if calls %}<span class="badge">Звонки доступны</span><br><br>Гости могут позвонить без подключения интеграций. Отключите сообщения, чтобы оставить только звонки.{% else %}Звонки временно недоступны. Обратитесь к администратору Эфира.{% endif %}</p>
+<div class="stack">
+{% if site.connections.exists %}
+<label>Подключение GateBot<select name="connection"><option value="">Не использовать</option>{% for link in site.connections.all %}<option value="{{link.pk}}" {% if link.pk == site.integration_id %}selected{% endif %} data-delivery="{{link.allows_delivery|yesno:'1,0'}}" data-lookup="{{link.allows_lookup|yesno:'1,0'}}">{{link.title}}</option>{% endfor %}</select></label>
+<label><input name="auto_confirm" type="checkbox" {% if site.auto_confirm %}checked{% endif %}>Автоматически подтверждать клиентов из GateBot</label>
+<p>Совпадение в базе разрешает вход без кода и звонка. Любой, кто знает номер, сможет войти. Владение телефоном не проверяется.</p>
+<label><input name="only_clients" type="checkbox" {% if site.only_clients %}checked{% endif %}>Впускать только клиентов GateBot</label><p>Если номер не найден, гость увидит страницу для посетителей без доступа. При ошибке проверки вход также будет закрыт.</p>
+{% else %}<a href="/desk/integrations/{{site.key}}/">Подключить интеграцию →</a>{% endif %}
+<label><input type="checkbox" name="messages_enabled" {% if site.messages_enabled %}checked{% endif %}>Подтверждение сообщением <span id="cost">{% if site.delivery == 'sms' %}· SMS тарифицируется{% endif %}</span></label>
+<label>Канал доставки<select name="delivery"><option value="sms">SMS · по тарифу</option>{% if site.connections.exists %}<option value="service" {% if site.delivery == 'service' %}selected{% endif %}>Сервис рассылки GateBot</option>{% endif %}</select></label>
+</div></section><section class="panel stack"><h2>Сообщение гостю</h2><label>Шаблон сообщения<textarea name="template" rows="4" maxlength="1024" required>{{site.message_template}}</textarea></label>
+<div class="inserts"><button type="button" class="light" data-tag="{code}">+ Код</button> <button type="button" class="light" data-tag="{branch_name}">+ Название филиала</button></div>
+<small>ПРИМЕР · <span id="length"></span></small><output id="example" aria-live="polite"></output>
+<p>Тег {code} обязателен. Для SMS подставляется название точки, для рассылки — название подключённого филиала. Платного резервного SMS нет.</p>
+<button name="action" value="settings">Сохранить</button>
+</section></form></div><script src="/static/channels.js?v={{ASSET_VERSION}}" defer></script>{% endif %}{% endblock %}

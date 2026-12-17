@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-from .models import Challenge, Retention
+from .models import Challenge, Retention, ServiceConfig,Task
 from .access import digest, phone
 
 def vault():
@@ -35,32 +35,37 @@ def post(path,body,token,timeout=9):
     except requests.RequestException:
         raise ValueError('Сервис временно недоступен. Повторите позже.') from None
 
-def permissions(branch,token):
+def permissions(token):
     if not re.fullmatch(r'[\x21-\x7e]{16,512}',token):raise ValueError('Проверьте API-токен.')
     # An empty payload checks method permissions without sending a code or querying a client.
     def check(method):
-        status=post(f'branches/{branch}/'+method,{},token,4).status_code
+        status=post(method,{},token,4).status_code
         if status==400:return True
         if status==403:return False
         raise ValueError('Проверьте токен или повторите подключение позже.')
-    lookup,delivery=check('clients/lookup'),check('codes/chatpush')
-    calls=post('calls/verify',{},token,4).status_code==400
-    if not lookup and not delivery and not calls:raise ValueError('У токена нет прав на подтверждение или поиск клиентов.')
-    return lookup,delivery,calls
+    lookup,delivery=check('clients/lookup'),check('codes')
+    if not lookup and not delivery:raise ValueError('Нужен токен филиала с правом поиска клиентов или отправки кодов.')
+    return lookup,delivery
+
+def service_token():
+    config=ServiceConfig.objects.filter(pk=1).first()
+    if config and config.token:
+        try:return vault().decrypt(bytes(config.token)).decode()
+        except InvalidToken:return ''
+    return cfg.GATEBOT_TOKEN
 
 def update_call_status():
     # A probe contains neither phone nor callback address and cannot create a request.
-    if not cfg.GATEBOT_TOKEN or cfg.CALLS:return
-    try:status=post('calls/verify',{},cfg.GATEBOT_TOKEN,4).status_code
+    token=service_token()
+    if not token:return
+    try:status=post('calls/verify',{},token,4).status_code
     except ValueError:return
     if status in (400,401,403,404):
         Retention.objects.filter(pk=1).update(calls_ready=status==400)
 
 def call_token(site):
     if cfg.CALLS or Retention.objects.filter(pk=1,calls_ready=True).exists():
-        return cfg.GATEBOT_TOKEN
-    if site.integration_id and selected(site).allows_calls:
-        return credential(selected(site))
+        return service_token()
     return ''
 
 def template(value,label):
@@ -91,19 +96,25 @@ def reserve(kind,number,scope,remote,site):
         return Challenge.objects.create(number_hash=nh,source_hash=rh,scope=scope,kind=kind)
 
 def matches(site,number,scope,remote):
-    if not site.auto_confirm:return False
+    if not (site.auto_confirm or site.only_clients):return False
     try:
         link=selected(site)
-        if not link.allows_lookup:return False
+        if not link.allows_lookup:raise ValueError()
         reserve('lookup',number,scope,remote,site)
-        r=post(f'branches/{link.branch}/clients/lookup',{'phone':number},credential(link),4)
-        return r.status_code==200 and r.json().get('found') is True
-    except (ValueError,AttributeError):return False
+        path=f'branches/{link.branch}/clients/lookup' if link.branch else 'clients/lookup'
+        r=post(path,{'phone':number},credential(link),5)
+        if r.status_code!=200 or type(r.json().get('found')) is not bool:raise ValueError()
+        return r.json()['found']
+    except (ValueError,AttributeError):
+        if site.only_clients:raise ValueError('Не удалось проверить доступ. Попробуйте позже или обратитесь к администратору.') from None
+        return False
 
 def call_secret(key):
     return digest('incoming-call-v1',key)
 
-def request_call(number,scope,remote,site):
+def request_call(number,scope,remote,site,pending=None):
+    previous=active_call(scope)
+    if previous and previous.number_hash==digest('number',number):return previous.key
     token=call_token(site)
     if not token:raise ValueError('Звонки временно недоступны.')
     ch=reserve('call',number,scope,remote,site)
@@ -120,7 +131,8 @@ def request_call(number,scope,remote,site):
             raise ValueError()
         ch.expires=min(until,timezone.now()+timedelta(seconds=120))
         if ch.expires<=timezone.now():raise ValueError()
-        ch.save(update_fields=['receiver','external_id','expires'])
+        ch.payload=vault().encrypt(json.dumps(pending).encode()) if pending else None
+        ch.save(update_fields=['receiver','external_id','expires','payload'])
         return ch.key
     except (ValueError,KeyError,TypeError):
         raise ValueError('Сейчас звонок недоступен. Попробуйте позже.') from None
@@ -150,7 +162,18 @@ def callback(request,key):
     if not ch.received and not ch.used and timezone.now()<=ch.expires+timedelta(seconds=90):
         ch.received=when
         ch.save(update_fields=['received'])
+        if ch.payload:
+            from .redial import prepare
+            ticket=prepare(ch)
+            if ticket and ticket.binding.customer.site.tunnel:
+                Task.objects.create(site_id=ticket.binding.customer.site_id,action='login',value=ch.key)
     return HttpResponse(status=204)
+
+def active_call(scope):
+    from django.db.models import Q
+    now=timezone.now()
+    return Challenge.objects.filter(scope=scope,kind='call',used=False,payload__isnull=False).filter(
+        Q(expires__gt=now)|Q(received__isnull=False,expires__gt=now-timedelta(seconds=90))).order_by('-created').first()
 
 @transaction.atomic
 def consume_call(key,scope,number):

@@ -6,4 +6,5 @@ whitenoise>=6.9,<7
 pillow>=11,<14
 qrcode>=8,<9
 tzdata
+librouteros==3.4.1
 cryptography>=46,<50

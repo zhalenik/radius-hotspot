@@ -8,7 +8,8 @@ from django.views.decorators.cache import never_cache
 from django.utils import timezone
 from django.db import transaction
 from .access import *
-from .channels import matches,request_call,consume_call,call_token
+from .channels import matches,request_call,active_call,call_token
+from . import redial
 from datetime import datetime,timezone as utc_zone
 from .models import *
 
@@ -21,7 +22,7 @@ def radius(request):
         d=json.loads(request.body)
         from django.db.models import Q
         if not d['source']:return HttpResponseForbidden()
-        site=Site.objects.get(Q(source=d['source'])|Q(tunnel=d['source']),nas=d['nas'])
+        site=Site.objects.get(Q(source=d['source'],tunnel__isnull=True)|Q(tunnel=d['source']),nas=d['nas'])
         if d.get('status'):
             accounting(site,d)
             return JsonResponse({'ttl':0})
@@ -55,13 +56,22 @@ def landing(request):
 @require_POST
 def arrive(request,key):
     site=get_object_or_404(Site,key=key)
-    if (cfg.PILOT_NAS==site.nas and not internal(request)) or (internal(request) and cfg.PILOT_NAS!=site.nas):
+    if ((site.tunnel or cfg.PILOT_NAS==site.nas) and not internal(request)) or (internal(request) and cfg.PILOT_NAS!=site.nas):
         return HttpResponseForbidden('Откройте страницу из сети точки.')
     try:
         device=mac(request.POST.get('mac',''))
         ip=ip_for(site,request.POST.get('ip',''))
     except ValueError:return HttpResponse('Проверьте подключение к Wi-Fi.',status=400)
+    old=request.session.get('entry')
     request.session['entry']=[site.pk,device,ip,timezone.now().timestamp(),internal(request)]
+    scope=f'guest:{site.pk}:{device}:{ip}'
+    pending_call=active_call(scope)
+    if pending_call:
+        request.session['pending']=redial.unpack(pending_call)[:4]
+        request.session['challenge']=[pending_call.key,'call']
+        return redirect('/join/')
+    if old and old[:3]==[site.pk,device,ip] and timezone.now().timestamp()-old[3]<300 and request.session.get('challenge',[None,None])[1]!='call':
+        return redirect('/join/')
     request.session.pop('challenge',None)
     request.session.pop('pending',None)
     return redirect('/join/')
@@ -69,6 +79,7 @@ def arrive(request,key):
 def finish(request,customer,device,ip,method,binding=None):
     site=customer.site
     if not site.lifetime():return redirect('/join/')
+    if customer.blocked:return denied(request,site,blocked=True)
     with transaction.atomic():
         accepted=request.session.get('pending')
         stamp=datetime.fromtimestamp(accepted[2],utc_zone.utc) if accepted else None
@@ -76,6 +87,7 @@ def finish(request,customer,device,ip,method,binding=None):
     request.session.pop('pending',None)
     request.session.pop('entry',None)
     request.session['connected']=site.pk
+    request.session['after_login']=True
     request.session.pop('challenge',None)
     response=render(request,'pass.html',{'url':'http://'+site.gateway+'/login#'+ticket.token+'.'+ticket_secret(ticket.token)})
     if raw and site.remember and method!='lookup':
@@ -96,12 +108,13 @@ def join(request):
     info=dict(site=site,style=site.theme,closed=not site.lifetime(),policy=policy,number='',
               schedule=schedule(site),calls=bool(call_token(site)),messages_on=site.messages_enabled)
     if info['closed']:return render(request,'join.html',info)
-    if request.method=='GET' and not pending:
+    if request.method=='GET' and not pending and not site.only_clients:
         b=Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),mac=device,
             customer__site=site,revoked=False).first()
         if b and recent(b) and (not b.customer.pilot or (pilot(site) and internal(request))) and b.customer.document==policy:
             return finish(request,b.customer,device,ip,'return',b)
     def reset():
+        if challenge and challenge[1]=='call':redial.cancel(challenge[0],scope)
         request.session.pop('pending',None)
         request.session.pop('challenge',None)
         return redirect('/join/')
@@ -109,36 +122,40 @@ def join(request):
         customer,_=Customer.objects.get_or_create(site=site,phone=number)
         customer.document=policy
         return finish(request,customer,device,ip,method)
-    if (pending and (not policy or pending[1]!=policy.pk)) or (challenge and not pending):return reset()
+    if (pending and (not policy or pending[1]!=policy.pk or len(pending)<4 or pending[3]!=redial.mode(site))) or (challenge and not pending):return reset()
     if pending:
         number=pending[0]
-        info.update(pending=True,number=number)
+        info.update(pending=True,number='+7 ••• ••• '+number[-4:])
     if challenge:
         key,kind=challenge
         info.update(challenge=kind)
         if kind=='call':
-            ch=Challenge.objects.filter(key=key,scope=scope,kind='call',used=False).first()
+            ch=Challenge.objects.filter(key=key,scope=scope,kind='call').first()
             if not ch or not ch.expires:return reset()
+            if ch.received:
+                if request.POST.get('poll'):return JsonResponse({'waiting':False,'left':0})
+                return redial.resume(request,site,ch,scope)
+            if ch.used:return reset()
             info.update(receiver=ch.receiver,left=max(0,int((ch.expires-timezone.now()).total_seconds())))
     if request.method=='POST':
         try:
             p=request.POST
             if p.get('reset'):return reset()
             if p.get('back') and pending:
+                if challenge and challenge[1]=='call':redial.cancel(challenge[0],scope)
                 request.session.pop('challenge',None)
                 return redirect('/join/')
             if challenge:
                 if kind=='call':
                     if p.get('poll'):return JsonResponse({'waiting':not bool(ch.received),'left':info['left']})
-                    ok=consume_call(key,scope,number)
-                    if not ok:raise ValueError('Звонок пока не получен.')
+                    raise ValueError('Звонок пока не получен.')
                 elif not site.messages_enabled or kind!=site.delivery or not confirm(key,scope,number,p.get('otp','')):
                     raise ValueError('Код неверный или истёк.')
                 return complete(kind)
             if pending:
                 mode=p.get('method')
                 if mode=='call' and info['calls']:
-                    ch=request_call(number,scope,device,site)
+                    ch=request_call(number,scope,device,site,pending)
                     kind='call'
                 elif mode=='message' and site.messages_enabled:
                     ch=request_code(number,scope,device,site)
@@ -154,12 +171,20 @@ def join(request):
                 raise ValueError('Этот номер зарезервирован. Введите свой номер телефона.')
             if not reserved and not info['calls'] and not (site.messages_enabled and (cfg.SMS or site.delivery=='service')):
                 raise ValueError('Отправка SMS выключена. Обратитесь к администратору.')
-            request.session['pending']=[number,policy.pk,timezone.now().timestamp()]
+            if Customer.objects.filter(site=site,phone=number,blocked=True).exists():return denied(request,site,blocked=True)
+            found=matches(site,number,scope,device)
+            if site.only_clients and not found:return denied(request,site)
+            request.session['pending']=[number,policy.pk,timezone.now().timestamp(),redial.mode(site)]
             if reserved:return complete('test')
-            if matches(site,number,scope,device):return complete('lookup')
+            if site.auto_confirm and found:return complete('lookup')
             return redirect('/join/')
         except ValueError as exc:info['error']=str(exc)
     return render(request,'join.html',info)
+
+def denied(request,site,blocked=False):
+    request.session.pop('pending',None)
+    request.session.pop('challenge',None)
+    return render(request,'join.html',dict(site=site,style=site.theme,denied=True,blocked=blocked))
 
 def schedule(site):
     def t(x):return '%02d:%02d'%divmod(x,60)
@@ -176,16 +201,36 @@ def docs(request):
     if section not in ('privacy','consent','owner','offer'):raise Http404()
     return render(request,'policy.html',{'doc':doc,'section':section})
 
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+
+@never_cache
+@xframe_options_sameorigin
+def ad_content(request):
+    if request.GET.get('preview') and request.user.is_authenticated:
+        from .reports import sites
+        site=get_object_or_404(sites(request.user),key=request.GET['preview'])
+    else:
+        site=get_object_or_404(Site,pk=request.session.get('connected'),landing_mode='html')
+    response=HttpResponse(site.landing_html,content_type='text/html; charset=utf-8')
+    response['Content-Security-Policy']="sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+    response['Referrer-Policy']='no-referrer'
+    return response
+
+@never_cache
 def welcome(request):
     site=Site.objects.filter(pk=request.session.get('connected')).first()
     if not site and internal(request):site=Site.objects.filter(nas=cfg.PILOT_NAS).first()
-    return render(request,'note.html',{'site':site,'message':'Вы подключены'})
+    fresh=request.session.pop('after_login',False)
+    if site and fresh and site.landing_mode=='url' and site.landing_url and not request.GET.get('stay'):
+        return redirect(site.landing_url)
+    return render(request,'note.html',{'site':site,'style':site.theme if site else {},'message':'Вы подключены'})
 
 @require_POST
 def leave(request):
     site=get_object_or_404(Site,pk=request.session.get('connected'))
     Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),customer__site=site).update(revoked=True)
     request.session.pop('connected',None)
+    request.session.pop('after_login',None)
     response=redirect('http://'+site.gateway+'/logout')
     response.delete_cookie('hs_'+site.key,samesite='Lax')
     return response

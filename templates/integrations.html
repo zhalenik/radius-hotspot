@@ -1,31 +1,15 @@
 {% extends 'base.html' %}{% block content %}
-<small>ПОДКЛЮЧЕНИЕ ГОСТЕЙ</small><h1>Интеграции</h1>
-{% if not site %}<a href="/desk/">Добавьте точку для настройки подтверждения →</a>{% else %}
-<div class="tools">{% for point in points %}<a class="btn {% if site.pk != point.pk %}light{% endif %}" href="/desk/integrations/{{point.key}}/">{{point.label}}</a>{% endfor %}</div>
-<div class="cards">
-<section class="panel"><div class="headline"><h2>GateBot</h2><span class="badge">Подключено · {{site.connections.count}}</span></div>
-<p>Можно подключить несколько филиалов. Для каждого укажите его ID и API-токен. Чтобы заменить токен, снова введите тот же ID.</p>
-{% for link in site.connections.all %}
-<form method="post" class="branch">{% csrf_token %}<strong>Филиал № {{link.branch}}</strong>
-<p>{% if link.allows_delivery %}Рассылка{% endif %}{% if link.allows_lookup %} · Поиск клиентов{% endif %}{% if link.allows_calls %} · Звонки{% endif %}</p>
-<input name="remove" type="hidden" value="{{link.pk}}"><button class="light" name="action" value="remove">Отключить филиал</button></form>{% endfor %}
-<form method="post" class="stack">{% csrf_token %}<label>ID филиала<input name="branch" inputmode="numeric" pattern="[0-9]{1,18}" required></label>
-<label>API-токен<input name="secret" type="password" maxlength="512" autocomplete="new-password" required></label>
-<button name="action" value="connect">Подключить GateBot</button></form>
-</section>
-<section class="panel"><h2>Подтверждение номера</h2>
-<p>{% if calls %}Гости могут подтвердить номер звонком. Отключите сообщения, чтобы оставить только звонки.{% else %}Звонки пока недоступны. Подключите токен с правом подтверждения звонком. До этого оставьте сообщения включёнными.{% endif %}</p>
-<form class="stack" id="channels" data-point="{{site.label}}" method="post">{% csrf_token %}
-{% if site.connections.exists %}
-<label>Филиал GateBot<select name="connection"><option value="">Не использовать</option>{% for link in site.connections.all %}<option value="{{link.pk}}" {% if link.pk == site.integration_id %}selected{% endif %} data-delivery="{{link.allows_delivery|yesno:'1,0'}}" data-lookup="{{link.allows_lookup|yesno:'1,0'}}">№ {{link.branch}}</option>{% endfor %}</select></label>
-<label><input name="auto_confirm" type="checkbox" {% if site.auto_confirm %}checked{% endif %}>Автоматически подтверждать клиентов из GateBot</label>
-<p>Совпадение в базе разрешает вход без кода и звонка. Любой, кто знает номер, сможет войти. Владение телефоном не проверяется.</p>
-{% endif %}
-<label><input type="checkbox" name="messages_enabled" {% if site.messages_enabled %}checked{% endif %}>Подтверждение сообщением <span id="cost">{% if site.delivery == 'sms' %}· SMS тарифицируется{% endif %}</span></label>
-<label>Канал доставки<select name="delivery"><option value="sms">SMS · по тарифу</option>{% if site.connections.exists %}<option value="service" {% if site.delivery == 'service' %}selected{% endif %}>Сервис рассылки GateBot</option>{% endif %}</select></label>
-<label>Шаблон сообщения<textarea name="template" rows="4" maxlength="1024" required>{{site.message_template}}</textarea></label>
-<div class="inserts"><button type="button" class="light" data-tag="{code}">+ Код</button> <button type="button" class="light" data-tag="{branch_name}">+ Название филиала</button></div>
-<small>ПРИМЕР · <span id="length"></span></small><output id="example" aria-live="polite"></output>
-<p>Тег {code} обязателен. Для SMS подставляется название точки, для рассылки — название подключённого филиала. Платного резервного SMS нет.</p>
-<button name="action" value="settings">Сохранить</button>
-</form></section></div><script src="/static/channels.js?v={{ASSET_VERSION}}" defer></script>{% endif %}{% endblock %}
+{% include 'pointnav.html' with title='Интеграции' %}
+{% if not site %}<a href="/desk/">Добавьте точку →</a>{% else %}
+<div class="cards"><section class="panel"><h2>Подключить сервис</h2><p>Каждому подключению можно дать своё название.</p>
+<form method="post" class="stack">{% csrf_token %}<label>Доступные интеграции<select name="provider" required><option value="">Выберите сервис</option><option value="gatebot">GateBot</option></select></label>
+<div id="provider" class="stack" hidden><label>Название<input name="title" maxlength="70" placeholder="Например, салон на Невском"></label>
+<label>Токен филиала<input name="secret" type="password" maxlength="512" autocomplete="new-password" required></label>
+<p>Филиал и доступные возможности определятся по токену. Для смены ключа подключите новый, выберите его в подтверждении и удалите прежнее подключение.</p>
+<button name="action" value="connect">Подключить GateBot</button></div></form></section>
+<section class="panel"><h2>Подключённые сервисы</h2>
+{% for link in site.connections.all %}<form method="post" class="branch">{% csrf_token %}<strong>{{link.title}}</strong> {% if site.integration_id == link.pk %}<span class="badge">Используется</span>{% endif %}
+<p>GateBot{% if link.allows_delivery %} · Рассылка{% endif %}{% if link.allows_lookup %} · Поиск клиентов{% endif %}</p>
+{% if link.branch %}<p>Прежний ключ. Для обновления подключите токен филиала.</p>{% endif %}
+<input name="remove" type="hidden" value="{{link.pk}}"><button class="light" name="action" value="remove">Отключить</button></form>{% empty %}<p>Пока нет подключений. Звонки и SMS доступны без интеграций.</p>{% endfor %}
+<a href="/desk/verification/{{site.key}}/">Настроить подтверждение →</a></section></div>{% endif %}{% endblock %}

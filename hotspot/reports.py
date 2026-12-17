@@ -10,7 +10,7 @@ from .models import Visit,Site,Binding
 from .access import recent
 
 def sites(user):
-    qs=Site.objects.defer('image').order_by('label')
+    qs=Site.objects.defer('image','logo','landing_html').order_by('label')
     return qs if user.is_superuser else qs.filter(owner=user)
 
 def stamp(t):

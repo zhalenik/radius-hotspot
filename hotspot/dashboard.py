@@ -1,0 +1,80 @@
+from bisect import bisect_right,bisect_left
+from datetime import date,datetime,time,timedelta
+from zoneinfo import ZoneInfo
+from django.db.models import Q,Sum,Min
+from django.utils import timezone
+from django.shortcuts import get_object_or_404
+from django.contrib import messages
+from .models import Visit,Traffic
+
+def next_month(d):
+    return (d.replace(day=1)+timedelta(days=32)).replace(day=1)
+
+def overview(request,points):
+    q=request.GET
+    site=get_object_or_404(points,key=q['site']) if q.get('site') else None
+    points=list(points)
+    selected=[site] if site else points
+    tz=ZoneInfo(selected[0].zone if len(selected)==1 else 'Europe/Moscow')
+    now=timezone.now().astimezone(tz)
+    today=now.date()
+    day=timedelta(days=1)
+    first=today.replace(day=1)
+    ranges={'today':('Сегодня',today,today),'yesterday':('Вчера',today-day,today-day),
+            'week':('Неделя',today-day*6,today),'month':('Месяц',first,today),
+            'previous':('Прошлый месяц',(first-day).replace(day=1),first-day),
+            'year':('Год',today.replace(month=1,day=1),today)}
+    period=q.get('period','week')
+    try:
+        if period in ranges:_,a,b=ranges[period]
+        else:
+            a,b=date.fromisoformat(q['start']),date.fromisoformat(q['end'])
+            if a>b or a.year<1970 or b.year>2100 or (b-a).days>3660:raise ValueError()
+    except (ValueError,KeyError):
+        period='week'
+        _,a,b=ranges[period]
+        messages.error(request,'Выберите период до 10 лет с начальной датой не позже конечной.')
+    group=q.get('group','')
+    if group not in ('hour','day','month'):group='hour' if a==b else 'month' if period=='year' else 'day'
+    if (b-a).days>92 and group=='hour' or (b-a).days>1095 and group=='day':
+        group='day' if (b-a).days<=1095 else 'month'
+        messages.info(request,'Для длинного периода выбрана более крупная группировка.')
+    start=datetime.combine(a,time.min,tz)
+    end=datetime.combine(b+day,time.min,tz)
+    edges=[start]
+    data=[]
+    while edges[-1]<end:
+        d=edges[-1]
+        if group=='month':label=d.strftime('%m.%Y');nxt=next_month(d)
+        elif group=='hour':label=d.strftime('%d.%m %H:00');nxt=d+timedelta(hours=1)
+        else:label='пн вт ср чт пт сб вс'.split()[d.weekday()]+' '+d.strftime('%d.%m');nxt=d+day
+        data.append([label,0,0,0,0])
+        edges.append(min(nxt,end))
+    visits=Visit.objects.filter(site__in=selected)
+    online=visits.filter(end=None,last__gt=now-timedelta(seconds=210))
+    active=visits.filter(start__lt=end).filter(Q(end__gte=start)|Q(end=None,last__gte=start-timedelta(seconds=210)))
+    firsts=visits.exclude(customer=None).values('customer_id').annotate(t=Min('start')).filter(t__gte=start,t__lt=end)
+    for row in firsts.iterator():data[bisect_right(edges,row['t'])-1][1]+=1
+    diff=[0]*len(edges)
+    total=0
+    for s,e in active.values_list('start','end').iterator():
+        i=max(0,bisect_right(edges,s)-1)
+        j=bisect_left(edges,e or now)
+        if j==0 and s<start:continue
+        diff[i]+=1
+        diff[max(i+1,min(len(data),j))]-=1
+        total+=1
+    n=0
+    for i,row in enumerate(data):
+        n+=diff[i]
+        row[2]=n
+    def add(t,down,up):
+        bucket=data[bisect_right(edges,t)-1]
+        bucket[3]+=down
+        bucket[4]+=up
+    samples=Traffic.objects.filter(visit__site__in=selected,hour__gte=start,hour__lt=end)
+    for row in samples.values('hour').annotate(d=Sum('down'),u=Sum('up')).iterator():add(row['hour'],row['d'],row['u'])
+    for s,down,up in visits.filter(traffic=None,start__gte=start,start__lt=end).values_list('start','tx','rx').iterator():add(s,down,up)
+    return dict(points=points,selected=selected,site=site,chart=data,totals=[sum(r[1] for r in data),total,sum(r[3] for r in data),sum(r[4] for r in data)],
+        online=online.exclude(customer=None).values('customer_id').distinct().count(),connected=sum(p.online for p in selected),
+        period=period,periods=[(k,v[0]) for k,v in ranges.items()],start=a.isoformat(),end=b.isoformat(),group=group,zone=tz.key)

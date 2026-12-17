@@ -5,10 +5,15 @@ admin.site.site_title='Эфир'
 admin.site.index_title='Системная панель'
 @admin.register(Site)
 class Sites(admin.ModelAdmin):
+    def formfield_for_dbfield(self,db_field,request,**kwargs):
+        if db_field.name=='zone':
+            from .controls import ZONES
+            kwargs['widget']=forms.Select(choices=ZONES)
+        return super().formfield_for_dbfield(db_field,request,**kwargs)
     list_display=['label','nas','owner','active','remember','plan']
     search_fields=['label','nas']
     list_filter=['active','plan']
-    readonly_fields=['theme','hours','delivery']
+    readonly_fields=['theme','hours','delivery','wifi_name','seen','internet']
 
 @admin.register(Binding)
 class Devices(admin.ModelAdmin):
@@ -40,3 +45,49 @@ for model in (Charge,Visit,Customer,Acceptance):
         def has_delete_permission(self,request,obj=None):return False
     admin.site.register(model,Ledger)
 admin.site.register(Plan)
+
+from django import forms
+from .channels import vault,post
+class ServiceForm(forms.ModelForm):
+    system_key=forms.CharField(label='Системный токен GateBot',required=False,widget=forms.PasswordInput(render_value=False,attrs={'autocomplete':'new-password'}),
+        help_text='Единый ключ для SMS и приёма звонков. Нужны system_sms и call_verification. Оставьте пустым, чтобы сохранить текущий ключ.')
+    mail_key=forms.CharField(label='Пароль SMTP',required=False,widget=forms.PasswordInput(render_value=False,attrs={'autocomplete':'new-password'}))
+    def clean_system_key(self):
+        value=self.cleaned_data.get('system_key','')
+        if value:
+            try:
+                if not value.isascii() or not all(post(path,{},value,4).status_code==400 for path in ('codes/sms','calls/verify')):
+                    raise ValueError()
+            except ValueError:raise forms.ValidationError('Нужен действующий сервисный токен с правами SMS и звонков.')
+        return value
+    def clean(self):
+        data=super().clean()
+        if self.instance.pk and not data.get('mail_key') and self.instance.smtp_password:
+            old=ServiceConfig.objects.get(pk=self.instance.pk)
+            if old.smtp_host!=data.get('smtp_host') or old.smtp_login!=data.get('smtp_login'):
+                raise forms.ValidationError('При смене сервера или логина введите новый пароль SMTP.')
+        return data
+    class Meta:
+        model=ServiceConfig
+        fields=['system_key','smtp_host','smtp_port','smtp_mode','smtp_login','mail_key','sender']
+
+@admin.register(ServiceConfig)
+class SettingsAdmin(admin.ModelAdmin):
+    form=ServiceForm
+    fieldsets=[('Эфир · GateBot',{'fields':['system_key','state']}),('Почтовые уведомления',{'description':'Если SMTP-сервер пуст, используется почта из окружения рабочего процесса при наличии конфигурации.','fields':['smtp_host','smtp_port','smtp_mode','smtp_login','mail_key','sender']})]
+    readonly_fields=['state']
+    @admin.display(description='Состояние')
+    def state(self,obj):
+        return 'Ключ сохранён · '+('звонки доступны' if Retention.objects.filter(pk=1,calls_ready=True).exists() else 'проверка звонков не пройдена') if obj and obj.token else 'Ключ из окружения'
+    def has_module_permission(self,request):return request.user.is_superuser
+    def has_view_permission(self,request,obj=None):return request.user.is_superuser
+    def has_change_permission(self,request,obj=None):return request.user.is_superuser
+    def has_add_permission(self,request):return request.user.is_superuser and not ServiceConfig.objects.exists()
+    def has_delete_permission(self,request,obj=None):return False
+    def save_model(self,request,obj,form,change):
+        obj.pk=1
+        if form.cleaned_data['system_key']:
+            obj.token=vault().encrypt(form.cleaned_data['system_key'].encode())
+            Retention.objects.filter(pk=1).update(calls_ready=True)
+        if form.cleaned_data['mail_key']:obj.smtp_password=vault().encrypt(form.cleaned_data['mail_key'].encode())
+        super().save_model(request,obj,form,change)

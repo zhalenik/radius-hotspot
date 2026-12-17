@@ -30,7 +30,7 @@ class Policy(m.Model):
     def __str__(self):return self.name
 
 class Retention(m.Model):
-    sessions=m.PositiveIntegerField('Сессии, дней',default=30)
+    sessions=m.PositiveIntegerField('Сессии, дней (0 — без ограничения)',default=30)
     clients=m.PositiveIntegerField('Неактивные клиенты, дней',default=30)
     events=m.PositiveIntegerField('Финансовые события, дней',default=90)
     bindings=m.PositiveIntegerField('Истёкшие привязки, дней',default=1)
@@ -45,7 +45,7 @@ class Site(m.Model):
     label=m.CharField('Точка',max_length=80)
     owner=m.ForeignKey(User,null=True,blank=True,on_delete=m.PROTECT,verbose_name='Владелец')
     nas=m.CharField('NAS-Identifier',max_length=70,unique=True)
-    source=m.GenericIPAddressField('Адрес клиента RADIUS',protocol='IPv4',unique=True)
+    source=m.GenericIPAddressField('Прямой RADIUS без VPN (необязательно)',protocol='IPv4',unique=True,null=True,blank=True,help_text='Для точки WireGuard оставьте пустым. Адрес локальной сети точки не требуется.')
     tunnel=m.GenericIPAddressField('Адрес в WireGuard',protocol='IPv4',unique=True,null=True,blank=True)
     gateway=m.GenericIPAddressField('Шлюз гостя',protocol='IPv4',default='10.5.50.1')
     claim_hash=m.CharField(max_length=64,blank=True,editable=False)
@@ -65,6 +65,29 @@ class Site(m.Model):
     plan=m.ForeignKey(Plan,on_delete=m.PROTECT,null=True,blank=True,verbose_name='Тариф')
     renew=m.BooleanField('Продление в деморежиме',default=False)
     until=m.DateField('Оплачено по (демо)',null=True,blank=True)
+    only_clients=m.BooleanField(default=False,editable=False)
+    landing_mode=m.CharField(max_length=12,default='standard',editable=False)
+    landing_url=m.URLField(max_length=1000,blank=True,editable=False)
+    landing_html=m.TextField(blank=True,editable=False)
+    wifi_name=m.CharField(max_length=64,blank=True,editable=False)
+    seen=m.DateTimeField(null=True,editable=False)
+    reachable=m.BooleanField(default=False,editable=False)
+    internet=m.BooleanField(default=False,editable=False)
+    wifi_ready=m.BooleanField(default=False,editable=False)
+    speed=m.FloatField(null=True,editable=False)
+    speed_time=m.DateTimeField(null=True,editable=False)
+    guard=m.CharField(default='off',max_length=8,editable=False)
+    threshold=m.PositiveIntegerField(default=15,editable=False)
+    notify_email=m.EmailField(blank=True,editable=False)
+    @property
+    def connected(self):
+        return bool(self.tunnel and self.reachable and self.seen and self.seen>timezone.now()-timedelta(seconds=150))
+    @property
+    def online(self):
+        return self.connected and self.internet and self.wifi_ready
+    @property
+    def open_now(self):
+        return self.online and self.lifetime()>0
     def __str__(self):return self.label
     class Meta:verbose_name_plural='Точки'
     def lifetime(self,now=None):
@@ -89,16 +112,19 @@ class Site(m.Model):
 class Integration(m.Model):
     site=m.ForeignKey(Site,on_delete=m.CASCADE,related_name='connections')
     provider=m.CharField(max_length=24,default='gatebot')
-    branch=m.PositiveBigIntegerField()
+    branch=m.PositiveBigIntegerField(null=True,editable=False)
+    title=m.CharField(max_length=70,default='GateBot')
+    fingerprint=m.CharField(max_length=64,blank=True,editable=False)
     credential=m.BinaryField(editable=False)
-    allows_calls=m.BooleanField(default=False)
     allows_lookup=m.BooleanField(default=False)
     allows_delivery=m.BooleanField(default=False)
     class Meta:
-        constraints=[m.UniqueConstraint(fields=['site','provider','branch'],name='site_provider_branch')]
+        constraints=[m.UniqueConstraint(fields=['site','provider','fingerprint'],name='site_provider_key')]
 
 class Customer(m.Model):
     site=m.ForeignKey(Site,on_delete=m.CASCADE)
+    blocked=m.BooleanField(default=False)
+    alerted_at=m.DateTimeField(null=True)
     phone=m.CharField('Телефон',max_length=16)
     pilot=m.BooleanField('Тестовая запись',default=False)
     last=m.DateTimeField(default=timezone.now)
@@ -157,6 +183,8 @@ class Visit(m.Model):
         verbose_name_plural='Сессии'
 
 class Challenge(m.Model):
+    payload=m.BinaryField(null=True)
+    ticket=m.OneToOneField(Grant,null=True,on_delete=m.SET_NULL)
     kind=m.CharField(max_length=12,default='sms')
     external_id=m.CharField(max_length=128,null=True,unique=True)
     receiver=m.CharField(max_length=16,blank=True)
@@ -185,3 +213,36 @@ class Acceptance(m.Model):
     when=m.DateTimeField(default=timezone.now)
     action=m.CharField(max_length=50)
     class Meta:verbose_name_plural='Согласия владельцев'
+
+class ServiceConfig(m.Model):
+    token=m.BinaryField(null=True)
+    smtp_host=m.CharField('SMTP-сервер',max_length=253,blank=True)
+    smtp_port=m.PositiveIntegerField('Порт',default=465)
+    smtp_mode=m.CharField('Защита',max_length=12,choices=[('ssl','TLS'),('tls','STARTTLS')],default='ssl')
+    smtp_login=m.CharField('Логин',max_length=254,blank=True)
+    smtp_password=m.BinaryField(null=True)
+    sender=m.EmailField('Отправитель',blank=True)
+    def __str__(self):return 'GateBot и SMTP'
+    class Meta:
+        verbose_name_plural='Настройки сервиса'
+        verbose_name='Настройки сервиса'
+
+class Task(m.Model):
+    site=m.ForeignKey(Site,on_delete=m.CASCADE)
+    action=m.CharField(max_length=15)
+    value=m.CharField(max_length=160,blank=True)
+    created=m.DateTimeField(default=timezone.now)
+    completed=m.DateTimeField(null=True)
+    result=m.CharField(max_length=255,blank=True)
+    success=m.BooleanField(default=False)
+    attempts=m.IntegerField(default=0)
+    due=m.DateTimeField(default=timezone.now,db_index=True)
+    class Meta:indexes=[m.Index(fields=['completed','due'])]
+
+class Traffic(m.Model):
+    visit=m.ForeignKey(Visit,on_delete=m.CASCADE)
+    hour=m.DateTimeField(db_index=True)
+    down=m.PositiveBigIntegerField(default=0)
+    up=m.PositiveBigIntegerField(default=0)
+    class Meta:unique_together=('visit','hour')
+

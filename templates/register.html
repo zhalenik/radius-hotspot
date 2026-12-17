@@ -7,7 +7,6 @@
 <button>Открыть кабинет</button><button name="reset" value="1" formnovalidate class="light">Начать заново</button>
 {% else %}<fieldset class="stack" {% if not ready %}disabled{% endif %}>
 <label>Имя<input name="name" maxlength="100" required></label><label>Ваш телефон<input type="tel" placeholder="+7" name="phone" required></label>
-<label>Код с наклейки<input id="code" name="code" required autocomplete="off"></label>
 {% include "agreement.html" with owner=True %}
 {% if ready %}<script async defer src="https://smartcaptcha.cloud.yandex.ru/captcha.js"></script><div class="smart-captcha" data-hl="ru" data-sitekey="{{key}}"></div>{% endif %}
-<button>Получить SMS →</button></fieldset><script>if(location.hash){document.getElementById('code').value=location.hash.slice(1);history.replaceState(null,'','/register/')}</script>{% endif %}</form></section>{% endblock %}
+<button>Получить SMS →</button></fieldset>{% endif %}</form></section>{% endblock %}

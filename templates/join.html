@@ -6,17 +6,21 @@
 <section class="banner {% if site.image %}photo{% endif %}" {% if style.hide_banner %}hidden{% endif %} {% if site.image %}style="background-position:{{style.align|default:'center'}} center;background-image:linear-gradient(90deg,#000a,transparent),url(/art/{{site.key}}/?v={{style.rev}})"{% endif %}>
 <small id="kicker">{{style.kicker|default:"ДЛЯ ГОСТЕЙ"}}</small><strong id="promo">{{style.promo|default:"Время на связь"}}</strong><div class="ripple"><i></i><i></i><i></i><i></i><i></i></div></section>
 <details {% if not style.detail or style.hide_banner %}hidden{% endif %}><summary>Условия акции ↗</summary><p id="detail">{{style.detail}}</p></details>
-{% if closed %}<h1>Сейчас закрыто</h1>{% if site.active %}<p>Интернет доступен в рабочие часы.</p>{% for day,hours in schedule %}<div class="line"><b>{{day}}</b> {{hours}}</div>{% endfor %}{% else %}<p>Точка временно недоступна.</p>{% endif %}
+{% if denied %}{% if blocked %}<h1 id="blocked_title">{{style.blocked_title|default:"Доступ приостановлен"}}</h1><p id="blocked_text">{{style.blocked_text|default:"Чтобы восстановить доступ, обратитесь к администратору."}}</p>{% else %}<h1 id="denied_title">{{style.denied_title|default:"Эта сеть для клиентов"}}</h1><p id="denied_text">{{style.denied_text|default:"Мы не нашли ваш номер в списке клиентов. Проверьте номер или обратитесь к администратору."}}</p>{% endif %}<a href="/join/">Изменить номер →</a>
+{% elif closed %}<h1 id="closed_title">{{style.closed_title|default:"Сейчас закрыто"}}</h1>{% if site.active %}<p id="closed_text">{{style.closed_text|default:"Интернет доступен в рабочие часы."}}</p>{% for day,hours in schedule %}<div class="line"><b>{{day}}</b> {{hours}}</div>{% endfor %}{% else %}<p>Точка временно недоступна.</p>{% endif %}
 {% else %}
-<h1 id="heading">{% if challenge == 'call' %}Позвоните нам{% elif challenge %}Введите код{% elif pending %}Подтвердите номер{% else %}{{style.heading|default:"Гостевой Wi-Fi"}}{% endif %}</h1>
-<p id="copy">{% if challenge == 'call' %}Позвоните с номера {{number}}. После вызова вернитесь на эту страницу.{% elif challenge %}Мы отправили шесть цифр на {{number}}. Код действует пять минут.{% elif pending %}{{number}}{% else %}{{style.copy|default:"Укажите номер телефона, чтобы выйти в интернет."}}{% endif %}</p>
+{% if challenge == 'call' %}<h1 id="call_title">{{style.call_title|default:"Позвоните нам"}}</h1><p id="call_text">{{style.call_text|default:"Позвоните с указанного номера. Подключение произойдёт автоматически. Если потребуется, откройте вход в Wi-Fi ещё раз."}}</p>
+{% elif challenge %}<h1 id="sms">{{style.sms|default:"Введите код"}}</h1><p id="sms_text">{{style.sms_text|default:"Мы отправили шесть цифр. Код действует пять минут."}}</p>
+{% elif pending %}<h1 id="choice">{{style.choice|default:"Подтвердите номер"}}</h1><p id="choice_text">{{style.choice_text|default:"Выберите удобный способ."}}</p>
+{% else %}<h1 id="heading">{{style.heading|default:"Гостевой Wi-Fi"}}</h1><p id="copy">{{style.copy|default:"Укажите номер телефона, чтобы выйти в интернет."}}</p>{% endif %}
+{% if pending %}<p>{{number}}</p>{% endif %}
 <form method="post" {% if preview %}inert{% endif %}>{% csrf_token %}
 {% if error %}<p role="alert">{{error}}</p>{% endif %}
 {% if challenge == 'call' %}
 <a id="call" href="tel:{{receiver}}">{{receiver}} ↗</a>
 <p id="timer" data-time="{{left}}" aria-live="polite">Осталось {{left}} с</p>
 <button id="check">Я позвонил<span>→</span></button>
-<script src="/static/call.js?v={{ASSET_VERSION}}" defer></script>
+{% if not preview %}<script src="/static/call.js?v={{ASSET_VERSION}}" defer></script>{% endif %}
 {% elif challenge %}
 <input name="otp" aria-label="Код из сообщения" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
 <button>Подтвердить<span>→</span></button>

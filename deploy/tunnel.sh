@@ -17,5 +17,6 @@ rule INPUT -i efir0 -j DROP
 rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p icmp --icmp-type echo-request -j ACCEPT
 rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p udp -m multiport --dports 1812,1813 -j ACCEPT
 rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p tcp --dport 443 -j ACCEPT
+rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p tcp --sport 8728 -m conntrack --ctstate ESTABLISHED -j ACCEPT
 ip link set efir0 up
 while :; do sleep 3600 & wait $!; done

@@ -37,10 +37,8 @@ def claim(user,text):
 @login_required
 def home(request):
     points=sites(request.user).select_related('plan','owner')
-    now=timezone.localdate()
-    visits=Visit.objects.filter(site__in=points)
-    info=dict(points=points,online=visits.filter(end=None).count(),today=visits.filter(start__date=now).count(),
-              devices=visits.filter(start__date=now).values('site','mac').distinct().count())
+    from .dashboard import overview
+    info=overview(request,points)
     if request.method=='POST':
         try:
             if request.POST.get('issue'):
@@ -50,7 +48,7 @@ def home(request):
                 if not Site.objects.filter(pk=site.pk,owner=None).update(claim_hash=claim_key(key)):
                     raise ValueError('Точка уже привязана.')
                 out=io.BytesIO()
-                qrcode.make('https://'+cfg.PUBLIC_HOST+'/register/#'+key).save(out,format='PNG')
+                qrcode.make('https://'+cfg.PUBLIC_HOST+'/desk/#'+key).save(out,format='PNG')
                 info.update(qr=base64.b64encode(out.getvalue()).decode(),key=key,point=site)
             else:
                 claim(request.user,request.POST.get('code',''))
@@ -93,11 +91,10 @@ def register(request):
                 name=p.get('name','').strip()[:100]
                 number=phone(p.get('phone',''))
                 if not name or not captcha(p.get('smart-token','')):raise ValueError('Проверьте имя и пройдите проверку.')
-                h=claim_key(p.get('code',''))
-                if not Site.objects.filter(owner=None,claim_hash=h).exists() or User.objects.filter(username=number).exists():
-                    raise ValueError('Проверьте код точки или войдите в существующий кабинет.')
+                if User.objects.filter(username=number).exists():
+                    raise ValueError('Проверьте номер или войдите в существующий кабинет.')
                 ch=request_code(number,'signup',request.META.get('HTTP_X_REAL_IP',request.META.get('REMOTE_ADDR','')))
-                request.session['owner_signup']=[ch,number,name,h,policy.pk]
+                request.session['owner_signup']=[ch,number,name,None,policy.pk]
                 return redirect('/register/')
             ch,number,name,h,version=pending
             raw=p.get('password','')
@@ -105,13 +102,8 @@ def register(request):
             validate_password(raw,user)
             if version!=policy.pk or not confirm(ch,'signup',number,p.get('otp','')):raise ValueError('Код неверный или истёк. Проверьте редакцию документов.')
             with transaction.atomic():
-                s=Site.objects.select_for_update().filter(owner=None,claim_hash=h).first()
-                if not s:raise ValueError('Код точки уже использован.')
                 user.set_password(raw)
                 user.save()
-                s.owner=user
-                s.claim_hash=''
-                s.save(update_fields=['owner','claim_hash'])
                 Acceptance.objects.create(user=user,policy=policy,action='registration_consent')
             request.session.pop('owner_signup',None)
             login(request,user)
@@ -156,6 +148,16 @@ def design(request,key):
     attrs=[('brand','Бренд',28,site.label[:28]),('kicker','Подпись акции',24,'ДЛЯ ГОСТЕЙ'),('promo','Заголовок баннера',48,'Время на связь'),
         ('heading','Заголовок',35,'Гостевой Wi-Fi'),('copy','Описание',116,'Укажите номер телефона, чтобы выйти в интернет.'),
         ('button','Кнопка',28,'Подключиться'),('footer','Подвал',80,'Приятного дня!'),('detail','Подробности акции',430,'')]
+    pages=[
+        ('entry','Вход',attrs),
+        ('choice','Способ подтверждения',[('choice','Заголовок',55,'Подтвердите номер'),('choice_text','Подсказка',160,'Выберите удобный способ.')]),
+        ('sms','Код из сообщения',[('sms','Заголовок',55,'Введите код'),('sms_text','Подсказка',160,'Мы отправили шесть цифр. Код действует пять минут.')]),
+        ('call','Звонок',[('call_title','Заголовок',55,'Позвоните нам'),('call_text','Подсказка',180,'Позвоните с указанного номера. Подключение произойдёт автоматически. Если потребуется, откройте вход в Wi-Fi ещё раз.')]),
+        ('closed','Вне расписания',[('closed_title','Заголовок',55,'Сейчас закрыто'),('closed_text','Пояснение',180,'Интернет доступен в рабочие часы.')]),
+        ('denied','Только для клиентов',[('denied_title','Заголовок',55,'Эта сеть для клиентов'),('denied_text','Пояснение',250,'Мы не нашли ваш номер в списке клиентов. Проверьте номер или обратитесь к администратору.')]),
+        ('blocked','Блокировка',[('blocked_title','Заголовок',55,'Доступ приостановлен'),('blocked_text','Пояснение',250,'Чтобы восстановить доступ, обратитесь к администратору.')]),
+        ('success','После входа',[('success','Заголовок',70,'Вы подключены'),('success_text','Описание',350,'Можно пользоваться интернетом.'),('ad_button','Кнопка акции',45,'Узнать больше')])]
+    attrs=[a for _,_,fields in pages for a in fields]
     palette=[('paper','Фон','#f6f5eb'),('ink','Текст','#143d34'),('accent','Акцент','#d5fa79')]
     p=request.POST
     if request.method=='POST':
@@ -168,33 +170,40 @@ def design(request,key):
                 t[k]=p.get(k,items[0])
                 if t[k] not in items:raise ValueError()
             t.update(radius=max(0,min(40,int(p['radius']))),hide_banner='hide_banner' in p,rev=secrets.token_hex(5))
-            days=[]
-            for i in range(7):
-                days.append([minute(p['a'+str(i)]),minute(p['b'+str(i)])] if 'day'+str(i) in p else None)
-            zone=p.get('zone','Europe/Moscow')
-            ZoneInfo(zone)
-            duration,remember=int(p['duration']),int(p['remember'])
-            if not 1<=duration<=10080 or not 0<=remember<=365:raise ValueError()
-            values=dict(hours=[] if 'always' in p else days,remember=remember,duration=duration,zone=zone,theme=t)
+            from django.core.validators import URLValidator
+            mode=p.get('landing_mode',site.landing_mode)
+            url=p.get('landing_url',site.landing_url).strip()
+            if mode not in ('standard','ad','html','url') or len(url)>1000:raise ValueError()
+            if url or mode=='url':URLValidator(schemes=['https'])(url)
+            values=dict(theme=t,landing_mode=mode,landing_url=url)
+            upload=request.FILES.get('landing_html')
+            if upload:
+                if upload.size>524288 or not upload.name.lower().endswith(('.htm','.html')):raise ValueError('Выберите HTML до 512 КБ.')
+                content=upload.read().decode('utf-8-sig')
+                if '\x00' in content or '<' not in content:raise ValueError('Выберите HTML в UTF-8.')
+                values['landing_html']=content
+            elif p.get('remove_html'):values['landing_html']=''
+            if mode=='html' and not values.get('landing_html',site.landing_html):raise ValueError('Выберите HTML для показа после входа.')
             if request.FILES.get('photo'):values['image']=photo(request.FILES['photo'])
             elif p.get('remove'):values['image']=None
             if not sites(request.user).filter(pk=site.pk).update(**values):raise PermissionDenied
             messages.success(request,'Портал опубликован. Изменения действуют для новых входов.')
             return redirect(request.path)
-        except (ValueError,KeyError,ZoneInfoNotFoundError) as e:
-            messages.error(request,str(e) if str(e).startswith('Выберите') else 'Проверьте часовой пояс, время и значения полей.')
-    days=[]
-    for i,day in enumerate('Пн Вт Ср Чт Пт Сб Вс'.split()):
-        slot=site.hours[i] if site.hours else [540,1260]
-        a,b=slot or (540,1260)
-        days.append((i,day,bool(slot),fmt(a),fmt(b)))
-    return render(request,'design.html',dict(site=site,style={'radius':22,**site.theme},days=days,
+        except (ValueError,KeyError,ValidationError) as e:
+            messages.error(request,str(e) if str(e).startswith('Выберите') else 'Проверьте настройки, формат UTF-8 и HTTPS-адрес.')
+    return render(request,'design.html',dict(site=site,style={'radius':22,**site.theme},section='point',points=sites(request.user),
         presets=[('Лайм','#f6f5eb #143d34 #d5fa79'),('Море','#eff4ff #143164 #99d8ff'),('Закат','#fff3e7 #492931 #ffac88'),('Пудра','#fff7fa #48194d #ebc0ff')],
-        texts=[(k,l,n,site.theme.get(k,default)) for k,l,n,default in attrs],colors=[(k,l,site.theme.get(k,c)) for k,l,c in palette]))
+        pages=[(key,label,[(k,l,n,site.theme.get(k,default)) for k,l,n,default in fields]) for key,label,fields in pages],colors=[(k,l,site.theme.get(k,c)) for k,l,c in palette]))
 
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 @login_required
 @xframe_options_sameorigin
 def preview(request,key):
     s=get_object_or_404(sites(request.user),key=key)
-    return render(request,'join.html',dict(site=s,style=s.theme,preview=True))
+    from .views import schedule
+    page=request.GET.get('page','entry')
+    if page=='success':return render(request,'note.html',dict(site=s,style=s.theme,preview=True))
+    return render(request,'join.html',dict(site=s,style=s.theme,preview=True,closed=page=='closed',schedule=schedule(s),
+        denied=page in ('blocked','denied'),blocked=page=='blocked',pending=page in ('choice','call','sms'),
+        challenge=page if page in ('call','sms') else None,number='' if page=='entry' else '+7 ••• ••• 00 00',
+        calls=True,messages_on=s.messages_enabled,receiver='+7 (000) 000-00-00',left=120))
