@@ -50,16 +50,20 @@ for model in (Charge,Visit,Customer,Acceptance):
     admin.site.register(model,Ledger)
 @admin.register(Plan)
 class Plans(admin.ModelAdmin):
-    list_display=['title','monthly','sms','sms_limit','hotspots','protected','point_limit','mesh','promo','archived']
+    list_display=['title','monthly','sms_limit','hotspots','protected','point_limit','mesh','promo','archived']
+    exclude=['sms']
     list_filter=['archived','promo','mesh']
     def save_model(self,request,obj,form,change):
         super().save_model(request,obj,form,change)
-        if obj.archived:Company.objects.filter(plan=obj).update(renew=False)
+        if obj.archived:
+            from django.utils import timezone
+            Company.objects.filter(plan=obj).update(renew=False)
+            Purchase.objects.filter(plan=obj,paid=None,cancelled=None).update(cancelled=timezone.now())
 
 @admin.register(Company)
 class Companies(admin.ModelAdmin):
-    list_display=['title','owner','plan','until','balance']
-    readonly_fields=['owner','admins','balance','period']
+    list_display=['title','owner','plan','until']
+    readonly_fields=['owner','admins','period']
     def has_add_permission(self,request):return False
     def has_delete_permission(self,request,obj=None):return False
     def get_form(self,request,obj=None,**kwargs):
@@ -69,18 +73,23 @@ class Companies(admin.ModelAdmin):
             form.base_fields['plan'].queryset=Plan.objects.filter(Q(archived=False)|Q(pk=obj.plan_id if obj else None))
         return form
 
-@admin.register(Invoice)
-class Invoices(admin.ModelAdmin):
-    list_display=['pk','company','amount','created','paid']
+@admin.register(Purchase)
+class Purchases(admin.ModelAdmin):
+    list_display=['pk','company','plan','amount','start','end','created','paid','cancelled']
     actions=['confirm_payment']
-    readonly_fields=['company','amount','created','paid']
+    readonly_fields=['company','plan','amount','start','end','created','paid','cancelled']
     def has_add_permission(self,request):return False
     def has_delete_permission(self,request,obj=None):return False
-    @admin.action(description='Зачислить выбранные подтверждённые платежи')
+    def has_change_permission(self,request,obj=None):return request.user.is_superuser
+    @admin.action(description='Подтвердить оплату выбранных тарифов')
     def confirm_payment(self,request,queryset):
         from .subscriptions import settle
+        from django.contrib import messages
         if request.user.is_superuser:
-            for pk in queryset.values_list('pk',flat=True):settle(pk)
+            for pk in queryset.values_list('pk',flat=True):
+                try:
+                    if settle(pk):self.message_user(request,f'Покупка № {pk} подтверждена.')
+                except ValueError as exc:self.message_user(request,str(exc),messages.ERROR)
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):

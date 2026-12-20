@@ -89,8 +89,8 @@ def invite_user(org,user,value):
         # The provider sends OTP templates. The reference code in this message cannot authenticate.
         key=request_code(number,'invite:'+reference,str(user.pk),custom='Вас пригласили в Эфир. Войдите или зарегистрируйтесь по этому номеру на https://'+settings.PUBLIC_HOST+'/login/ · Приглашение № {code}')
     except ValueError:
-        from .billing import refund
-        refund(charge)
+        from .billing import release_sms
+        release_sms(charge)
         raise
     Challenge.objects.filter(key=key).update(used=True,proof='')
     Invitation.objects.create(company=org,inviter=user,mobile=number,expires=timezone.now()+timedelta(days=7))

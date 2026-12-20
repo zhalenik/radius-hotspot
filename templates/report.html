@@ -2,7 +2,8 @@
 <small>ОТЧЁТЫ · МСК</small><h1>{% if people %}Клиенты и устройства{% else %}Сессии{% endif %} <em>{{page.paginator.count}}</em></h1>
 {% if people %}<p>По одной записи на каждое устройство клиента. Показан последний вход в выборке.</p>{% endif %}
 <form class="panel filters" method="get">
-<label>Точка<select name="site"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if filters.site == s.key %}selected{% endif %}>{{s.label}}</option>{% endfor %}</select></label>
+<label>Сеть<select name="network"><option value="">Все сети</option>{% for n in networks %}<option value="{{n.key}}" {% if filters.network == n.key %}selected{% endif %}>{{n.label}}</option>{% endfor %}</select></label>
+<label>Точка<select name="site"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if filters.site == s.key %}selected{% endif %}>{{s.nas}}</option>{% endfor %}</select></label>
 <label>Начало с<input type="date" name="start" value="{{filters.start}}"></label>
 <label>По дату<input type="date" name="finish" value="{{filters.finish}}"></label>
 <label>Способ<select name="method"><option value="">Все способы</option>{% for k,v in methods.items %}<option value="{{k}}" {% if filters.method == k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>

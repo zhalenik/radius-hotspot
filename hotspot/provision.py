@@ -55,6 +55,9 @@ def config(s):
     server=os.getenv('EFIR_WG_PUBLIC','')
     seed=os.getenv('EFIR_RADIUS_SEED','')
     if not seed or not server:raise ValueError('Администратор должен включить автоматическую настройку.')
+    # The captive DNS override for the portal must not affect tunnel bootstrap.
+    try:endpoint=str(ipaddress.IPv4Address(os.environ.get('EFIR_WG_ENDPOINT','')))
+    except ValueError:raise ValueError('Администратор должен задать внешний IPv4 сервера WireGuard.')
     addr=str(ipaddress.IPv4Address(s.tunnel))
     if not re.fullmatch('10[.]245[.]91[.][0-9]+',addr) or not 3<=int(addr.split('.')[-1])<=253:raise ValueError('Не выделен адрес точки.')
     rad=hmac.digest(seed.encode(),addr.encode(),'sha256').hex()
@@ -77,7 +80,7 @@ def config(s):
 /system identity set name={q(s.nas)}
 /interface wireguard add name=efir-wg mtu=1380 private-key="{k['private']}"
 /ip address add address={addr}/24 interface=efir-wg
-/interface wireguard peers add interface=efir-wg public-key="{server}" allowed-address=10.245.91.1/32 endpoint-address={host} endpoint-port=51821 persistent-keepalive=25s
+/interface wireguard peers add interface=efir-wg public-key="{server}" allowed-address=10.245.91.1/32 endpoint-address={endpoint} endpoint-port=51821 persistent-keepalive=25s
 /user group add name=efir-control policy=read,write,test,api
 /user add group=efir-control name=efir-control address=10.245.91.1/32 password="{k['control']}"
 /ip firewall filter add chain=input in-interface=efir-wg action=drop place-before=0 comment="efir wg input"
@@ -152,6 +155,6 @@ RouterOS https://mikrotik.com/download
 Импорт при успешной проверке — /import file-name=efir.rsc
 Удалите файл efir.rsc с роутера после успешного импорта.
 {'Проводная AP получает управление по нетегированному DHCP на ether1. Гостевой VLAN 184 должен доходить до bridge основного шлюза. Адреса гостям выдаёт только главный шлюз. Не подключайте два кабеля к одному сегменту.' if s.role=='ap' else 'Порт для расширения сети использует VLAN 184. Не передавайте гостевой VLAN в недоверенные порты.'}
-Проверьте связь в https://{settings.PUBLIC_HOST}/desk/devices/ через две минуты. При ошибке восстановите сохранённую конфигурацию. Не импортируйте файл повторно.
+Проверьте связь в https://{settings.PUBLIC_HOST}/desk/devices/{s.key}/ через две минуты. При ошибке восстановите сохранённую конфигурацию. Не импортируйте файл повторно.
 """
     return text if mesh else text.replace('ether1',s.uplink)

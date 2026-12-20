@@ -58,7 +58,7 @@ def arrive(request,key):
     site=get_object_or_404(Site,key=key)
     source=request.headers.get('X-Efir-Peer')
     trusted=internal(request) and (site.tunnel==source if source else cfg.PILOT_NAS==site.nas)
-    if site.virtual or site.role!='gateway' or (site.network_id and site.network.mode!='hotspot') or not trusted:
+    if site.virtual or (site.material and not site.network_id) or site.role!='gateway' or (site.network_id and site.network.mode!='hotspot') or not trusted:
         return HttpResponseForbidden('Откройте страницу из сети точки.')
     try:
         device=mac(request.POST.get('mac',''))

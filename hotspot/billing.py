@@ -31,7 +31,10 @@ def charge(s,day):
 
 def cycle(org):
     today=timezone.localdate()
-    return org.period if org.until and org.until>=today else today.replace(day=1)
+    if not org.until:return today.replace(day=1)
+    start=org.period
+    while following(start)<=today and following(start)<=org.until:start=following(start)
+    return start
 
 def allowed(org):
     if not org.plan:return False
@@ -51,7 +54,7 @@ def limits(org,plan=None,network=None,point=False,ap=False):
     if used['hotspots']+(network=='hotspot')>plan.hotspots or used['protected']+(network=='private')>plan.protected:
         raise ValueError('Достигнут лимит сетей этого типа.')
     if used['points']+point>plan.point_limit:raise ValueError('Достигнут лимит точек.')
-    if (used['mesh'] or ap) and not plan.mesh:raise ValueError('Тариф не поддерживает проводные точки Mesh.')
+    if (used['mesh'] or ap) and not plan.mesh:raise ValueError('Тариф не поддерживает режим Mesh.')
 
 @transaction.atomic
 def reserve_sms(company_id,reference,site):
@@ -59,29 +62,15 @@ def reserve_sms(company_id,reference,site):
     if not allowed(org):raise ValueError('Подписка неактивна.')
     plan=org.plan
     if plan.sms_limit and usage(org)['sms']>=plan.sms_limit:raise ValueError('Пакет SMS исчерпан.')
-    if org.balance<plan.sms:raise ValueError('Недостаточно средств на SMS.')
-    org.balance-=plan.sms
-    org.save(update_fields=['balance'])
-    return Charge.objects.create(site=site,company=org,reference=reference,kind='SMS',amount=plan.sms)
+    # SMS are part of the tariff. Track sends for quota and itemisation only.
+    return Charge.objects.create(site=site,company=org,reference=reference,kind='SMS',amount=0)
 
-@transaction.atomic
-def refund(reservation):
-    org=Company.objects.select_for_update().get(pk=reservation.company_id)
-    if Charge.objects.filter(pk=reservation.pk).delete()[0]:
-        org.balance+=reservation.amount
-        org.save(update_fields=['balance'])
+def release_sms(reservation):
+    Charge.objects.filter(pk=reservation.pk,kind='SMS').delete()
 
 def renewals():
-    from .subscriptions import pay
-    today=timezone.localdate()
-    for pk in Company.objects.filter(renew=True,until__lt=today).values_list('pk',flat=True):
-        with transaction.atomic():
-            org=Company.objects.select_for_update().get(pk=pk)
-            if not org.renew or org.until>=today:continue
-            if not org.plan or org.plan.archived:org.renew=False
-            elif org.balance>=org.plan.monthly:pay(org,org.plan,today)
-            org.save()
-
+    from .subscriptions import renew_due
+    renew_due()
     today=timezone.localdate()
     for pk in Site.objects.filter(network=None,renew=True,until__lt=today,plan__isnull=False,active=True).values_list('pk',flat=True):
         with transaction.atomic():

@@ -12,16 +12,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 from .models import Network,Company,Site,Task,Retention
-from .reports import sites,profiles
+from .reports import sites,profiles,networks
 from .billing import limits
 from .operations import validate_ssid
 from .channels import vault
 from .desk import claim_key
-
-def networks(request):
-    if request.company:return Network.objects.filter(company=request.company)
-    if request.user.is_superuser:return Network.objects.all()
-    return Network.objects.none()
 
 def locked_org(request):
     if not request.company:raise ValueError('Выберите компанию в меню профиля.')
@@ -46,22 +41,58 @@ def create_network(request):
     limits(org,network=mode)
     net=Network.objects.create(company=org,mode=mode,label=label(p),ssid=validate_ssid(p.get('ssid','')),
         passphrase=password(p) if mode=='private' else None)
+    if mode=='private' and p.get('host'):
+        bind_radio(org,net,p['host'])
     Site.objects.create(network=net,owner=org.owner,key=net.key,virtual=True,nas='waiting-'+net.key,label=net.label)
     return net
 
+def bind_radio(org,net,key):
+    from .shared import request_change
+    host=get_object_or_404(Site.objects.select_for_update(),network__company=org,virtual=False,active=True,role='gateway',key=key)
+    if not host.tunnel:raise ValueError('Сначала подключите маршрутизатор к сервису.')
+    if host.network.ssid==net.ssid or host.extra_networks.filter(ssid=net.ssid).exclude(pk=net.pk).exists():
+        raise ValueError('Такой SSID уже есть на этом маршрутизаторе.')
+    net.host=host
+    net.save(update_fields=['host'])
+    request_change(net)
+
+@transaction.atomic
+def remove_private(request,net):
+    from .shared import request_change
+    org=locked_org(request)
+    net=get_object_or_404(org.networks.select_for_update(),pk=net.pk,mode='private')
+    if not request.POST.get('confirm'):raise ValueError('Подтвердите удаление сети.')
+    if net.host_id:
+        request_change(net,delete=True)
+        return
+    if net.devices.exists():raise ValueError('Сеть содержит самостоятельные устройства. Удаление недоступно.')
+    net.points.filter(virtual=True).delete()
+    net.delete()
+
 def queue_sync(net):
+    if net.host_id:
+        from .shared import request_change
+        request_change(net)
+        return
     for point in net.devices.filter(tunnel__isnull=False):
         if point.connected:Task.objects.create(site=point,action='sync')
 
 @transaction.atomic
 def save_network(request,net):
     p=request.POST
-    net=get_object_or_404(networks(request).select_for_update(),pk=net.pk)
+    org=locked_org(request)
+    net=get_object_or_404(org.networks.select_for_update(),pk=net.pk)
+    if net.removing:raise ValueError('Идёт удаление сети.')
     net.label=label(p)
     net.ssid=validate_ssid(p.get('ssid',''))
     if net.mode=='private' and p.get('passphrase'):net.passphrase=password(p)
+    if net.host_id:
+        if net.host.network.ssid==net.ssid or net.host.extra_networks.exclude(pk=net.pk).filter(ssid=net.ssid).exists():raise ValueError('Выберите другой SSID.')
+    elif Network.objects.filter(host__network=net,ssid=net.ssid).exists():raise ValueError('Этот SSID уже занят.')
     net.save()
-    queue_sync(net)
+    if not net.host_id and net.mode=='private' and net.profile.virtual and p.get('host'):
+        bind_radio(org,net,p['host'])
+    else:queue_sync(net)
 
 def allocate():
     Retention.objects.select_for_update().get_or_create(pk=1)
@@ -84,6 +115,7 @@ def attach(request,network):
     org=locked_org(request)
     net=get_object_or_404(org.networks.select_for_update(),pk=network.pk)
     p=request.POST
+    if net.host_id:raise ValueError('Эта сеть уже использует маршрутизатор.')
     head=net.profile
     ap=not head.virtual
     limits(org,point=True,ap=ap)
@@ -102,6 +134,9 @@ def attach(request,network):
         point.uplink=p.get('uplink','ether1')
         point.radio_name=p.get('radio','wlan1')
         if not re.fullmatch('ether[1-9]',point.uplink) or point.radio_name not in ('wlan1','wlan2'):raise ValueError('Проверьте интерфейсы.')
+    if ap and p.get('link')=='wifi':
+        if point.setup_ready:raise ValueError('Для беспроводного соединения нужна новая конфигурация точки.')
+        raise ValueError('Выберите подключение по кабелю.')
     if not ap:
         # Keep the actual gateway key (including preprinted hardware IDs). Move all profile settings.
         for field in ('theme','hours','zone','duration','remember','landing_mode','landing_url','landing_html','image','logo','only_clients',
@@ -129,6 +164,10 @@ def network_view(request,key=None):
             if not net:
                 obj=create_network(request)
                 return redirect('/desk/networks/'+obj.key+'/')
+            if request.POST.get('action')=='delete':
+                remove_private(request,net)
+                messages.success(request,'Запрошено удаление сети.' if net.host_id else 'Сеть удалена.')
+                return redirect('/desk/networks/')
             if request.POST.get('action') in ('claim','own'):
                 obj=attach(request,net)
                 messages.success(request,'Точка привязана. Проверьте подключение и инструкции.')
@@ -137,16 +176,16 @@ def network_view(request,key=None):
             messages.success(request,'Параметры сети сохранены. Подключённые точки получат изменения автоматически.')
             return redirect(request.path)
         except (ValueError,IntegrityError) as exc:messages.error(request,str(exc) if isinstance(exc,ValueError) else 'Не удалось сохранить. Обновите страницу.')
-    return render(request,'networks.html',dict(networks=records,net=net,site=net.profile if net else None,section='network'))
+    gateways=sites(request.user).filter(role='gateway',active=True,tunnel__isnull=False,network__company=request.company) if request.company else []
+    syncing=net.syncing if net else records.filter(syncing=True).exists()
+    return render(request,'networks.html',dict(networks=records,net=net,site=net.profile if net else None,section='network',gateways=gateways,syncing=syncing))
 
 @never_cache
 @login_required
 def devices(request,key=None):
     qs=sites(request.user)
     if request.user.is_superuser:qs=Site.objects.filter(virtual=False)
-    if not key:
-        if request.company:qs=qs.filter(network__company=request.company)
-        return render(request,'devices.html',dict(points=qs.select_related('network')))
+    if not key:return redirect('/desk/networks/')
     point=get_object_or_404(qs,key=key)
     if request.method=='POST' and point.network_id:
         try:

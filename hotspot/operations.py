@@ -63,7 +63,7 @@ def queue_event(site,event):
 def check(site):
     state=dict(reachable=False,internet=False,wifi_ready=False)
     try:
-        with closing(connect(site)) as api:
+        with closing(connect(site,15)) as api:
             if site.network_id and site.applied!=signature(site):
                 try:sync_wifi(site,api)
                 except Exception:pass
@@ -77,8 +77,9 @@ def check(site):
                     break
             if site.role=='gateway' and not site.lifetime():disconnect(api,site)
     except Exception:pass
-    Site.objects.filter(pk=site.pk).update(seen=timezone.now(),**state)
     up=all(state[k] for k in ('reachable','internet','wifi_ready'))
+    if not up and site.online and site.seen>timezone.now()-timedelta(seconds=100):return
+    Site.objects.filter(pk=site.pk).update(seen=timezone.now(),**state)
     if site.seen and up!=bool(site.reachable and site.internet and site.wifi_ready):queue_event(site,'online' if up else 'offline')
 
 def disconnect(api,site,customer_id=None):
@@ -208,21 +209,38 @@ def run_task(job):
     job.completed=timezone.now()
     job.save()
 
+def poll_site(pk):
+    from django.db import connections
+    try:
+        site=Site.objects.get(pk=pk)
+        if not site.network_id:return
+        if Task.objects.filter(site=site,action__in=['wan','radio'],completed=None).exists():return
+        check(site)
+    except Exception as exc:print('poll',type(exc).__name__,flush=True)
+    finally:connections.close_all()
+
 def loop():
     from .access import cleanup
     from .billing import renewals
     from .channels import update_call_status
     from django.contrib.sessions.models import Session
+    from threading import Thread
+    from .shared import work_queue
+    Thread(target=work_queue,daemon=True).start()
+    from concurrent.futures import ThreadPoolExecutor
+    executor=ThreadPoolExecutor(max_workers=4)
+    checking={}
     tick=0
     while True:
         try:
             close_old_connections()
-            for job in Task.objects.filter(completed=None,due__lte=timezone.now()).select_related('site').order_by('due')[:8]:
+            for job in Task.objects.filter(completed=None,due__lte=timezone.now()).exclude(action__in=['radio','wan']).select_related('site').order_by('due')[:8]:
                 run_task(job)
             if time.monotonic()>=tick:
                 tick=time.monotonic()+60
                 for site in Site.objects.filter(tunnel__isnull=False,network__isnull=False).defer('image','logo','landing_html'):
-                    if configured(site):check(site)
+                    if site.pk in checking and not checking[site.pk].done():continue
+                    if configured(site):checking[site.pk]=executor.submit(poll_site,site.pk)
                 cleanup()
                 renewals()
                 Session.objects.filter(expire_date__lt=timezone.now()).delete()

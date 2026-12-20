@@ -15,6 +15,16 @@ def sites(user):
     if getattr(user,'company_id',None):return qs.filter(network__company_id=user.company_id,network__company__admins=user)
     return qs.filter(Q(network__isnull=True,owner=user)|Q(network__company__admins=user)).distinct()
 
+def networks(request):
+    from .models import Network
+    org=getattr(request,'company',None)
+    if org:return Network.objects.filter(company=org,company__admins=request.user).order_by('label')
+    if request.user.is_superuser:return Network.objects.order_by('company__title','label')
+    return Network.objects.none()
+
+def in_network(points,network):
+    return points.filter(Q(network__key=network)|Q(extra_networks__key=network)).distinct()
+
 def profiles(user):
     # A gateway doubles as the network profile before the first physical device is attached.
     qs=Site.objects.filter(role='gateway').defer('image','logo','landing_html').order_by('label')
@@ -35,18 +45,20 @@ def report(request,kind):
     q=request.POST if request.method=='POST' else request.GET
     people=kind=='clients'
     system=request.user.is_superuser
-    points=sites(request.user)
+    points=sites(request.user).order_by('nas')
+    if q.get('network'):points=in_network(points,q['network'])
     allowed=points
     if q.get('site'):
         allowed=points.filter(key=q['site'])
     qs=Visit.objects.filter(site__in=allowed)
+    if q.get('network'):qs=qs.filter(site__network__key=q['network'])
     try:
         if q.get('start'):qs=qs.filter(start__date__gte=date.fromisoformat(q['start']))
         if q.get('finish'):qs=qs.filter(start__date__lte=date.fromisoformat(q['finish']))
     except ValueError:return HttpResponseBadRequest('Проверьте даты.')
     if q.get('method'):qs=qs.filter(method=q['method'])
     state=q.get('state')
-    if state=='open':qs=qs.filter(end=None)
+    if state=='open':qs=qs.filter(end=None,last__gt=timezone.now()-timedelta(seconds=210))
     if state=='closed':qs=qs.filter(end__isnull=False,estimated=False)
     if state=='lost':qs=qs.filter(estimated=True)
     if q.get('phone'):
@@ -76,7 +88,7 @@ def report(request,kind):
             c=v.customer
             ph=c.phone if c else ''
             state=('Оценка' if v.estimated else 'Закрыта') if v.end else 'В сети'
-            data=dict(site=v.site.label,client=v.customer_id or '—',phone=ph if system else ('••• '+ph[-4:] if ph else '—'),
+            data=dict(site=v.site.nas,client=v.customer_id or '—',phone=ph if system else ('••• '+ph[-4:] if ph else '—'),
                       mac=v.mac if system else '••:'+v.mac[-5:],method=methods.get(v.method,'—'),state=state,
                       start=stamp(v.start),last=stamp(v.last),end=stamp(v.end),rx=v.rx,tx=v.tx,cause=v.cause,ip=v.ip,
                       sid=v.sid,updates=v.updates,pin=v.packets_in,pout=v.packets_out)
@@ -102,5 +114,5 @@ def report(request,kind):
     page=Paginator(qs,35).get_page(q.get('page'))
     keep=q.copy()
     keep.pop('page',None)
-    return render(request,'report.html',dict(page=page,fields=fields,kind=kind,people=people,points=points,
+    return render(request,'report.html',dict(page=page,fields=fields,kind=kind,people=people,points=points,networks=networks(request),
         rows=[([data[k] for k in fields],bid) for data,bid in rows(page)],filters=keep,query=keep.urlencode(),methods=methods))

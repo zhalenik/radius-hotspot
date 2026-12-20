@@ -9,18 +9,28 @@ from django.views.decorators.cache import never_cache
 from django.http import JsonResponse
 from django.contrib import messages
 from .models import Visit,Traffic
-from .reports import sites
+from .reports import sites,networks,in_network
+
+def scope(request,points):
+    choices=networks(request).select_related('company')
+    q=request.GET
+    network=get_object_or_404(choices,key=q['network']) if q.get('network') else None
+    if network:points=in_network(points,network.key)
+    points=points.order_by('nas')
+    site=get_object_or_404(points,key=q['site']) if q.get('site') else None
+    selected=[site] if site else list(points)
+    if network and network.host_id:
+        for point in selected:point.wifi_ready=point.wifi_ready and network.on_air
+    return choices,network,points,site,selected
 
 @login_required
 @never_cache
 def counters(request):
-    allowed=sites(request.user)
-    if request.GET.get('site'):allowed=allowed.filter(key=request.GET['site'])
-    selected=list(allowed)
-    active=Visit.objects.filter(site__in=selected,end=None,last__gt=timezone.now()-timedelta(seconds=210)).exclude(customer=None).values('customer_id').distinct().count()
+    _,network,_,_,selected=scope(request,sites(request.user).select_related('network'))
+    active=Visit.objects.filter(site__in=[] if network and network.host_id else selected,end=None,last__gt=timezone.now()-timedelta(seconds=210)).exclude(customer=None).values('customer_id').distinct().count()
     return JsonResponse(dict(clients=active,online=sum(s.online for s in selected),points=[
         dict(key=s.key,online=s.online,ready=s.wifi_ready,connected=s.connected,internet=s.internet,open=s.open_now,
-             allowed=bool(s.lifetime()),seen=s.seen.astimezone(ZoneInfo(s.zone)).strftime('%d.%m %H:%M') if s.seen else '',name=s.wifi_name)
+             allowed=bool(s.lifetime()),seen=s.seen.astimezone(ZoneInfo(s.zone)).strftime('%d.%m %H:%M') if s.seen else '',name=network.ssid if network and network.host_id else s.wifi_name)
         for s in selected]))
 
 def next_month(d):
@@ -28,10 +38,9 @@ def next_month(d):
 
 def overview(request,points):
     q=request.GET
-    site=get_object_or_404(points,key=q['site']) if q.get('site') else None
-    points=list(points)
-    selected=[site] if site else points
-    tz=ZoneInfo(selected[0].zone if len(selected)==1 else 'Europe/Moscow')
+    choices,network,points,site,selected=scope(request,points)
+    zones={point.zone for point in selected}
+    tz=ZoneInfo(zones.pop() if len(zones)==1 else 'Europe/Moscow')
     now=timezone.now().astimezone(tz)
     today=now.date()
     day=timedelta(days=1)
@@ -66,7 +75,8 @@ def overview(request,points):
         else:label='пн вт ср чт пт сб вс'.split()[d.weekday()]+' '+d.strftime('%d.%m');nxt=d+day
         data.append([label,0,0,0,0])
         edges.append(min(nxt,end))
-    visits=Visit.objects.filter(site__in=selected)
+    measured=[] if network and network.host_id else selected
+    visits=Visit.objects.filter(site__in=measured)
     online=visits.filter(end=None,last__gt=now-timedelta(seconds=210))
     active=visits.filter(start__lt=end).filter(Q(end__gte=start)|Q(end=None,last__gte=start-timedelta(seconds=210)))
     firsts=visits.exclude(customer=None).values('customer_id').annotate(t=Min('start')).filter(t__gte=start,t__lt=end)
@@ -88,11 +98,11 @@ def overview(request,points):
         bucket=data[bisect_right(edges,t)-1]
         bucket[3]+=down
         bucket[4]+=up
-    samples=Traffic.objects.filter(visit__site__in=selected,hour__gte=start,hour__lt=end)
+    samples=Traffic.objects.filter(visit__site__in=measured,hour__gte=start,hour__lt=end)
     for row in samples.values('hour').annotate(d=Sum('down'),u=Sum('up')).iterator():add(row['hour'],row['d'],row['u'])
     for s,down,up in visits.filter(traffic=None,start__gte=start,start__lt=end).values_list('start','tx','rx').iterator():add(s,down,up)
     from .controls import ZONES
     zone=dict(ZONES).get(tz.key,tz.key).split(' · ')[0]
-    return dict(points=points,selected=selected,site=site,chart=data,totals=[sum(r[1] for r in data),total,sum(r[3] for r in data),sum(r[4] for r in data)],
+    return dict(networks=choices,network=network,points=points,selected=selected,site=site,chart=data,totals=[sum(r[1] for r in data),total,sum(r[3] for r in data),sum(r[4] for r in data)],
         online=online.exclude(customer=None).values('customer_id').distinct().count(),connected=sum(p.online for p in selected),
         period=period,periods=[(k,v[0]) for k,v in ranges.items()],start=a.isoformat(),end=b.isoformat(),group=group,zone=zone)

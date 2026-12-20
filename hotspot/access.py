@@ -81,8 +81,8 @@ def request_code(number,scope,remote,site=None,custom=None):
         if not isinstance(otp,str) or not re.fullmatch('[0-9]{6}',otp):raise ValueError()
     except ValueError:
         if reservation:
-            from .billing import refund
-            refund(reservation)
+            from .billing import release_sms
+            release_sms(reservation)
         raise ValueError('Не удалось подтвердить отправку сообщения. Повторите позже.') from None
     with transaction.atomic():
         ch.proof=digest('otp',ch.key,otp)

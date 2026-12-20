@@ -1,13 +1,14 @@
 {% extends "base.html" %}{% block content %}{% load tz %}
-<a class="crumb" href="/desk/devices/">← Точки</a><div class="headline"><h1>{{s.label}}</h1>{% if net %}<a class="btn light" href="/desk/networks/{{net.key}}/">{{net.label}} ↗</a>{% endif %}</div>
+{% if net %}<a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>{% else %}<a class="crumb" href="/desk/factory/">← Подготовка точек</a>{% endif %}<div class="headline"><h1>{{s.nas}}</h1></div>
 <div class="cards"><section class="panel point"><h2>Подключение</h2><div class="headline"><div class="net {% if s.online %}up{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2q-10 10 0 20q10-10 0-20"/></svg>{% if s.connected %}{% if s.internet %}Интернет есть{% else %}Нет интернета{% endif %}{% elif s.seen %}Нет связи{% else %}Связь не проверена{% endif %}</div>
 <span class="badge {% if not s.open_now %}muted{% endif %}">{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% elif s.connected and not s.wifi_ready %}Wi-Fi выключен{% else %}Вход недоступен{% endif %}</span></div>
 <p>{% if s.wifi_name %}SSID · <span class="wifi">{{s.wifi_name}}</span>{% else %}Сеть не настроена{% endif %}{% if s.seen %} · Проверка {% timezone s.zone %}{{s.seen|date:"d.m H:i"}}{% endtimezone %}{% endif %}</p>
 
-<p>{{s.get_role_display}} · {{s.nas}}</p>
+<p>{{s.get_role_display}}{% if s.role == "ap" %} · {% if s.wireless_link %}Wi-Fi{% else %}Кабель{% endif %}{% endif %}</p>
+{% for extra in s.extra_networks.all %}<a class="event" href="/desk/networks/{{extra.key}}/">{{extra.label}} · WPA2 ↗</a>{% endfor %}
 {% if s.connected and s.wifi_ready %}<div class="commands"><form class="command" method="post" action="/desk/router/{{s.key}}/">{% csrf_token %}<input type="hidden" name="action" value="speed"><button class="light" {% if not s.internet %}disabled{% endif %}>Тест скорости</button> <span class="speed">{% if s.speed %}{{s.speed}} Мбит/с · {{s.speed_time|date:"d.m H:i"}}{% endif %}</span></form>
 <output aria-live="polite"></output><small>До сервера Эфира · 4 МБ</small></div>{% endif %}
-{% if net %}<form method="post" class="stack">{% csrf_token %}<label>Название точки<input name="label" maxlength="80" required value="{{s.label}}"></label>
+{% if net %}<form method="post" class="stack">{% csrf_token %}<label>Метка точки<input name="label" maxlength="80" required value="{{s.label}}"></label>
 <div class="tools"><button>Сохранить</button>{% if s.connected %}<button class="light" name="action" value="sync">Применить настройки сети</button>{% endif %}</div></form>
 {% if job %}<p>{{job.result|default:"Синхронизация запланирована"}}</p>{% endif %}
 <a href="/desk/sessions/?site={{s.key}}">Сессии точки ↗</a>{% endif %}</section>
@@ -20,6 +21,6 @@
 <li>При отсутствии ошибок выполните <code>/import file-name=efir.rsc</code> Проверьте статус через две минуты. Удалите скрипт с роутера.</li></ol><p>Архив и вывод проверки содержат секреты. Не пересылайте их. Не импортируйте поверх работающей конфигурации.</p>
 {% else %}<p>Шлюз установлен индивидуально. Конфигурация для нового устройства может нарушить его работу.</p>
 {% if net.company.plan.mesh and s.role == 'gateway' %}<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button class="light" name="mode" value="trunk">Скачать дополнение для проводных AP ↓</button></form>{% endif %}{% endif %}
-<details><summary>Как подключить проводную AP</summary><p>Подключите ether1 дополнительной точки к коммутатору. Передайте VLAN 184 с тегом до bridge шлюза. Для управления точкой нужен отдельный интернет с DHCP без тега. Не включайте второй DHCP-сервер в гостевом VLAN. На старом шлюзе сначала установите дополнение для AP.</p></details>
+<details><summary>Как подключить точку доступа по кабелю</summary><p>Подключите ether1 дополнительной точки к коммутатору. Передайте VLAN 184 с тегом до bridge шлюза. Для управления точкой нужен отдельный интернет с DHCP без тега. Не включайте второй DHCP-сервер в гостевом VLAN. На старом шлюзе сначала установите дополнение для точек доступа.</p></details>
 <div class="tools"><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">WinBox ↗</a><a href="https://mikrotik.com/download" target="_blank" rel="noopener">RouterOS ↗</a><a href="https://manual.mikrotik.com/docs/cli-reference/import/" target="_blank" rel="noopener">Импорт ↗</a></div></section></div>
 <script src="/static/command.js?v={{ASSET_VERSION}}"></script>{% endblock %}

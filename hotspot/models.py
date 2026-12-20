@@ -16,7 +16,7 @@ class Plan(m.Model):
     hotspots=m.PositiveIntegerField('Сетей с порталом',default=1)
     protected=m.PositiveIntegerField('Защищённых сетей',default=2)
     point_limit=m.PositiveIntegerField('Всего точек',default=5)
-    mesh=m.BooleanField('Проводные точки Mesh',default=True)
+    mesh=m.BooleanField('Поддержка Mesh',default=True)
     sms_limit=m.PositiveIntegerField('Пакет SMS за период (0 — без лимита)',default=0)
     archived=m.BooleanField('Архивный',default=False)
     promo=m.BooleanField('Промотариф',default=False)
@@ -54,7 +54,6 @@ class Company(m.Model):
     plan=m.ForeignKey(Plan,on_delete=m.PROTECT,null=True,blank=True,verbose_name='Тариф')
     until=m.DateField('Оплачено по',null=True,blank=True)
     renew=m.BooleanField('Автопродление',default=False)
-    balance=m.PositiveBigIntegerField('Баланс, коп.',default=0)
     period=m.DateField('Начало периода',default=timezone.localdate)
     def __str__(self):return self.title
     class Meta:verbose_name_plural='Компании'
@@ -80,22 +79,31 @@ class Network(m.Model):
     ssid=m.CharField('SSID',max_length=32)
     mode=m.CharField('Тип',max_length=10,choices=[('hotspot','Гостевая'),('private','Защищённая')],default='hotspot')
     passphrase=m.BinaryField(null=True)
+    host=m.ForeignKey('Site',null=True,blank=True,on_delete=m.PROTECT,related_name='extra_networks')
+    removing=m.BooleanField(default=False)
+    on_air=m.BooleanField(default=False)
+    syncing=m.BooleanField(default=False)
+    failed=m.BooleanField(default=False)
     events=m.JSONField(default=list,blank=True)
     @property
     def profile(self):return self.points.filter(role='gateway').first()
     @property
-    def devices(self):return self.points.filter(virtual=False)
+    def devices(self):
+        if self.host_id:return Site.objects.filter(pk=self.host_id)
+        return self.points.filter(virtual=False)
     def __str__(self):return self.label
     class Meta:verbose_name_plural='Сети'
 
 class Site(m.Model):
     network=m.ForeignKey(Network,null=True,blank=True,on_delete=m.PROTECT,related_name='points')
-    role=m.CharField(max_length=12,choices=[('gateway','Основная'),('ap','Проводная AP')],default='gateway')
+    role=m.CharField(max_length=12,choices=[('gateway','Маршрутизатор'),('ap','Точка доступа')],default='gateway')
     virtual=m.BooleanField(default=False,editable=False)
     material=m.BinaryField(null=True)
     mac_secret=m.BinaryField(null=True)
     setup_ready=m.BooleanField(default=False,editable=False)
     applied=m.CharField(max_length=64,blank=True,editable=False)
+    wan=m.JSONField(default=dict,editable=False)
+    wireless_link=m.BooleanField(default=False,editable=False)
     uplink=m.CharField(max_length=18,default='ether1',editable=False)
     radio_name=m.CharField(max_length=18,default='wlan1',editable=False)
     @property
@@ -150,9 +158,11 @@ class Site(m.Model):
     def open_now(self):
         return self.online and self.lifetime()>0
     def __str__(self):return self.label
-    class Meta:verbose_name_plural='Точки'
+    class Meta:
+        verbose_name_plural='Точки'
+        constraints=[m.UniqueConstraint(fields=['network'],condition=m.Q(role='gateway'),name='one_router_per_network')]
     def lifetime(self,now=None):
-        if not self.active or self.virtual:return 0
+        if not self.active or self.virtual or (self.material and not self.network_id):return 0
         if self.network_id:
             from .billing import allowed
             if not allowed(self.network.company):return 0
@@ -269,13 +279,19 @@ class Challenge(m.Model):
     attempts=m.PositiveSmallIntegerField(default=0)
     used=m.BooleanField(default=False)
 
-class Invoice(m.Model):
+class Purchase(m.Model):
     company=m.ForeignKey(Company,on_delete=m.PROTECT,verbose_name='Компания')
-    amount=m.PositiveBigIntegerField('К оплате, коп.')
-    created=m.DateTimeField(default=timezone.now)
-    paid=m.DateTimeField(null=True)
-    class Meta:verbose_name_plural='Заявки на пополнение'
-    def __str__(self):return f'№ {self.pk} · {self.company}'
+    plan=m.ForeignKey(Plan,on_delete=m.PROTECT,verbose_name='Тариф')
+    amount=m.PositiveBigIntegerField('Стоимость, коп.')
+    start=m.DateField('Начало')
+    end=m.DateField('Окончание')
+    created=m.DateTimeField('Создан',default=timezone.now)
+    paid=m.DateTimeField('Оплачен',null=True)
+    cancelled=m.DateTimeField('Отменён',null=True)
+    class Meta:
+        verbose_name_plural='Покупки тарифов'
+        constraints=[m.UniqueConstraint(fields=['company'],condition=m.Q(paid=None,cancelled=None),name='one_pending_tariff')]
+    def __str__(self):return f'№ {self.pk} · {self.company} · {self.plan}'
 
 class Charge(m.Model):
     company=m.ForeignKey(Company,null=True,on_delete=m.PROTECT)

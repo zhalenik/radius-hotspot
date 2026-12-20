@@ -1,15 +1,17 @@
 {% extends "base.html" %}{% block content %}{% load tz %}
 <div class="headline"><div><small>Статистика компании</small><h1>Обзор</h1></div>
-<div class="picker"><select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.label}}</option>{% endfor %}</select></div></div>
-<div class="live"><a href="/desk/clients/?state=open&amp;site={{site.key}}"><i></i>Клиентов в сети<strong id="active-clients">{{online}}</strong></a><a href="#points"><i></i>Точек в сети<strong><b id="active-sites" style="font-weight:inherit">{{connected}}</b> <span>/ {{selected|length}}</span></strong></a></div>
+<div class="scope">
+<label>Сеть<select aria-label="Фильтр по сети" name="network" form="period"><option value="">Все сети</option>{% for n in networks %}<option value="{{n.key}}" {% if n.pk == network.pk %}selected{% endif %}>{% if not request.company %}{{n.company.title}} · {% endif %}{{n.label}}</option>{% endfor %}</select></label>
+<label>Точка<select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.nas}}</option>{% endfor %}</select></label></div></div>
+<div class="live"><a href="/desk/clients/?state=open&amp;network={{network.key|urlencode}}&amp;site={{site.key|urlencode}}"><i></i>Клиентов в сети<strong id="active-clients">{{online}}</strong></a><a href="#points"><i></i>Точек в сети<strong><b id="active-sites" style="font-weight:inherit">{{connected}}</b> <span>/ {{selected|length}}</span></strong></a></div>
 <section class="panel calendar"><form id="period">
 <div class="headline"><div class="pills">{% for k,name in periods %}<button name="period" value="{{k}}" {% if k == period %}class="current"{% endif %}>{{name}}</button>{% endfor %}</div>
 <select name="group" aria-label="Интервал"><option value="hour" {% if group == 'hour' %}selected{% endif %}>По часам</option><option value="day" {% if group == 'day' %}selected{% endif %}>По дням</option><option value="month" {% if group == 'month' %}selected{% endif %}>По месяцам</option></select></div>
 <div class="dates"><input type="date" name="start" value="{{start}}" required aria-label="Начало"><span>—</span><input type="date" name="end" value="{{end}}" required aria-label="Конец"><button name="period" value="custom" class="light">Показать</button><small>{{zone}}</small></div></form></section>
-<div class="plots"><section class="panel plot"><h2>Новые клиенты</h2><strong>{{totals.0}}</strong><div class="chart"></div></section>
+{% if network.mode == "private" %}<p class="panel">В защищённой сети нет авторизации через портал. Доступность точек показана ниже. Статистика гостевых сессий к этой сети не относится.</p>{% endif %}<div class="plots"><section class="panel plot"><h2>Новые клиенты</h2><strong>{{totals.0}}</strong><div class="chart"></div></section>
 <section class="panel plot"><h2>Активные сессии</h2><strong>{{totals.1}}</strong><div class="chart"></div></section>
 <section class="panel plot"><h2>Трафик</h2><div class="headline"><span>↓ Скачано <strong data-bytes="{{totals.2}}"></strong></span><span>↑ Отправлено <strong data-bytes="{{totals.3}}"></strong></span></div><div class="chart"></div></section></div>
-{{chart|json_script:"chart"}}<p class="fine">Сессия учитывается в каждом интервале, когда она была активна. Новые клиенты определяются по первому входу в сохранённой истории.</p>
-<div class="headline" id="points"><h2>Точки Wi-Fi</h2><a href="/desk/devices/">Все точки ↗</a></div>
-<div class="cards">{% for s in selected %}{% include 'tile.html' %}{% empty %}<p>Создайте сеть и добавьте первую точку в разделе <a href="/desk/networks/">«Сети»</a>.</p>{% endfor %}</div>
+{{chart|json_script:"chart"}}<p class="fine">Сессия учитывается в каждом интервале, когда она была активна. Новые клиенты определяются по первому входу в пределах выбранных сетей и точек.</p>
+<div class="headline" id="points"><h2>Точки Wi-Fi</h2><a href="/desk/networks/{% if network %}{{network.key}}/{% endif %}">{% if network %}К сети{% else %}К сетям{% endif %} ↗</a></div>
+<div class="cards overview-points">{% for s in selected %}{% include 'tile.html' %}{% empty %}{% if network %}<p>В этой сети пока нет точек. <a href="/desk/networks/{{network.key}}/">Добавить точку ↗</a></p>{% else %}<p>Создайте сеть и добавьте первую точку в разделе <a href="/desk/networks/">«Сети»</a>.</p>{% endif %}{% endfor %}</div>
 <script src="/static/overview.js?v={{ASSET_VERSION}}" defer></script>{% endblock %}

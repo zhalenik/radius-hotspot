@@ -32,3 +32,15 @@ ol{padding-left:20px}li{margin:0 0 12px}#points{margin:24px 0 15px}
 .auth{padding:32px}.auth h1{margin-top:12px}.auth button{padding:14px}
 @media(max-width:700px){.accountbar{margin-bottom:20px;padding-bottom:12px;font-size:13px}.account summary{gap:7px}.account summary i{min-width:29px;height:29px}.subnav a{font-size:13px;padding:8px}.subnav{margin-top:2px}.console main{padding-top:12px}.headline h1{margin-bottom:10px}dialog{padding:23px}.auth{padding:22px}}
 @media print{body:has(.sticker) *{visibility:hidden}.sticker,.sticker *{visibility:visible!important}.sticker{position:absolute;top:0;left:0;width:70mm;border:0;padding:2mm}.sticker img{width:46mm;height:46mm}.sticker code{font-size:9px}.sticker strong{font-size:18px}.sticker small{font-size:11px}.console{padding:0}.rail{display:none}}
+main>.accountbar+.headline{margin-bottom:20px}
+.cards>.panel+.panel{margin-top:0}
+.cards.overview-points{grid-template-columns:repeat(2,minmax(0,1fr))}
+.overview-points>p{grid-column:1/-1}
+.scope{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(460px,100%);max-width:100%}
+.scope label{min-width:0;margin:0;font-size:13px;font-weight:500;color:#49675f}
+.scope select{min-width:0;width:100%;margin:5px 0 0;text-overflow:ellipsis}
+@media(max-width:980px){.cards.overview-points{grid-template-columns:1fr}}
+@media(max-width:640px){
+ .scope{gap:8px;width:100%}.scope select{padding-left:9px;padding-right:20px}
+ .stacked .value{padding:1px 0;font-size:10px}
+}

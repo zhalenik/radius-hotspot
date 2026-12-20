@@ -1,0 +1,2 @@
+<label>Где раздавать Wi-Fi<select name="host"><option value="">Отдельный маршрутизатор · привязать позже</option>{% for s in gateways %}<option value="{{s.key}}">{{s.nas}} · {{s.network.label}}</option>{% endfor %}</select></label>
+<p>Выберите существующий маршрутизатор для второго Wi-Fi с паролем. Основная сеть продолжит работать. Для настройки нужна связь с устройством.</p>

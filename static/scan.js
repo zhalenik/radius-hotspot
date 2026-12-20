@@ -50,10 +50,15 @@ if(picture)picture.onchange=async()=>{
  catch{hint.textContent='Не удалось прочитать файл.'}
  finally{URL.revokeObjectURL(img.src)}
 };
+if(document.querySelector('[data-pending]')){
+ setTimeout(()=>{if(!document.querySelector('dialog[open],form :focus'))location.reload()},6500);
+}
 const choice=document.querySelector('[name=mode]');
 if(choice)(choice.onchange=()=>{
  const field=document.querySelector('#wifi-pass');
- field.hidden=choice.value!=='private';field.querySelector('input').required=!field.hidden;
+ const host=document.querySelector('#wifi-host');
+ host.hidden=choice.value!=='private';
+ field.hidden=host.hidden;field.querySelector('input').required=!field.hidden;
 })();
 if(/^#[\w-]{20,64}$/.test(location.hash)){
  sessionStorage.setItem('efir-key',location.hash.slice(1));history.replaceState(null,'',location.pathname);

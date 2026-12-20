@@ -6,7 +6,9 @@ function bytes(n){
  return n.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+['Б','КБ','МБ','ГБ','ТБ'][i];
 }
 for(const b of document.querySelectorAll('[data-bytes]'))b.textContent=bytes(+b.dataset.bytes);
-period.elements.site.onchange=group.onchange=()=>period.requestSubmit(period.querySelector('.current')||period.querySelector('[value=custom]'));
+const {network,site}=period.elements;
+network.onchange=()=>{site.value='';site.onchange()};
+site.onchange=group.onchange=()=>period.requestSubmit(period.querySelector('.current')||period.querySelector('[value=custom]'));
 for(const b of period.querySelectorAll('.pills button'))b.onclick=()=>group.value=['today','yesterday'].includes(b.value)?'hour':b.value==='year'?'month':'day';
 function tag(parent,type,cls,content){
  const el=document.createElement(type);el.className=cls;parent.append(el);
@@ -16,8 +18,8 @@ function tag(parent,type,cls,content){
 document.querySelectorAll('.chart').forEach((el,k)=>{
  const traffic=k===2, max=Math.max(1,...data.map(r=>traffic?r[3]+r[4]:r[k+1]));
  const area=tag(el,'div','bars'),tip=tag(el,'output','tip');
- const dense=data.length>8;
- area.style.width='max(100%,'+(data.length*(traffic?75:46))+'px)';
+ const compact=matchMedia('(max-width:640px)').matches&&data.length<=7;
+ area.style.width='max(100%,'+(data.length*(compact?38:traffic?75:46))+'px)';
  data.forEach((r,i)=>{
   const col=tag(area,'button','col'),box=tag(col,'div','stacked');
   const label=r[0];
@@ -29,15 +31,15 @@ document.querySelectorAll('.chart').forEach((el,k)=>{
    tag(box,'div','bar b'+n).style.height=h?'max(2px,'+h+'%)':'0';
   }
   const sum=traffic?r[3]+r[4]:r[k+1];
-  const value=tag(box,'span','value',traffic?bytes(sum):sum.toLocaleString('ru-RU'));
+  const shortValue=traffic?bytes(sum).replace(/(\d+,\d)\d /,'$1').replace(' ',''):sum.toLocaleString('ru-RU');
+  const value=tag(box,'span','value',compact?shortValue:traffic?bytes(sum):sum.toLocaleString('ru-RU'));
   value.style.bottom=(sum/max*100)+'%';
   col.title=text;
-  const visible=true;
   let short=label;
   if(group.value==='hour')short=label.replace(' ','\n');
   if(group.value==='month')short=label.slice(0,2)+'.'+label.slice(-2);
   if(group.value==='day')short=label.replace(' ','\n');
-  tag(col,'div','tick',visible?short:'');
+  tag(col,'div','tick',short);
  });
  const best=data.reduce((a,b)=>(traffic?b[3]+b[4]>a[3]+a[4]:b[k+1]>a[k+1])?b:a);
  tip.textContent=data.some(r=>r[k+1]||(traffic&&r[4]))?'Пик · '+area.children[data.indexOf(best)].getAttribute('aria-label'):'Нет данных за период';
@@ -45,7 +47,7 @@ document.querySelectorAll('.chart').forEach((el,k)=>{
 async function refreshCounters(){
  if(document.hidden)return;
  try{
-  const result=await fetch('/desk/live/?site='+encodeURIComponent(period.elements.site.value));
+  const result=await fetch('/desk/live/?'+new URLSearchParams({network:network.value,site:site.value}));
   if(!result.ok)return;
   const stats=await result.json();
   document.querySelector('#active-clients').textContent=stats.clients;

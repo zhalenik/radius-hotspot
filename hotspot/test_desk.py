@@ -13,7 +13,7 @@ class TestDesk(TestCase):
         self.u=User.objects.create(username='owner')
         self.p=Policy.objects.create(name='p1',published=True)
         self.plan=Plan.objects.create(title='Basic',monthly=11500,sms=480)
-        self.s=Site.objects.create(nas='my',source='192.0.2.31',label='=My',owner=self.u,plan=self.plan)
+        self.s=Site.objects.create(nas='=My',source='192.0.2.31',label='=My',owner=self.u,plan=self.plan)
         self.other=Site.objects.create(nas='their',source='192.0.2.32',label='OtherCo',owner=User.objects.create(username='their'))
         self.new=Site.objects.create(nas='new',source='192.0.2.33',label='New',claim_hash=claim_key('once'))
         now=timezone.now()
