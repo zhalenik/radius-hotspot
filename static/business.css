@@ -32,6 +32,13 @@ ol{padding-left:20px}li{margin:0 0 12px}#points{margin:24px 0 15px}
 .auth{padding:32px}.auth h1{margin-top:12px}.auth button{padding:14px}
 @media(max-width:700px){.accountbar{margin-bottom:20px;padding-bottom:12px;font-size:13px}.account summary{gap:7px}.account summary i{min-width:29px;height:29px}.subnav a{font-size:13px;padding:8px}.subnav{margin-top:2px}.console main{padding-top:12px}.headline h1{margin-bottom:10px}dialog{padding:23px}.auth{padding:22px}}
 @media print{body:has(.sticker) *{visibility:hidden}.sticker,.sticker *{visibility:visible!important}.sticker{position:absolute;top:0;left:0;width:70mm;border:0;padding:2mm}.sticker img{width:46mm;height:46mm}.sticker code{font-size:9px}.sticker strong{font-size:18px}.sticker small{font-size:11px}.console{padding:0}.rail{display:none}}
+.qr-settings{margin-top:16px;display:grid;grid-template-columns:1fr minmax(210px,35%);gap:24px;align-items:center}
+.qr-preview{background:#f2f6f4;border-radius:16px;padding:14px;min-height:242px;display:grid;place-items:center;color:#55756e;text-align:center}
+.qr-preview canvas{width:100%;max-width:290px;height:auto;box-shadow:0 6px 12px #163a3210}
+.qr-settings [hidden]{display:none}.qr-settings .stack{min-width:0}.qr-settings select{min-width:0;max-width:100%}
+@media(max-width:720px){.qr-settings{grid-template-columns:minmax(0,1fr)}.qr-preview:has(canvas[hidden]){display:none}}
+.guide{margin:0 0 20px;max-width:780px}.guide summary{color:#176556;font-weight:600}.guide li{line-height:1.55}.stack[hidden]{display:none}
+#wan{margin-top:16px;max-width:560px}.panel details code{display:block;overflow-wrap:anywhere;margin:9px 0}
 main>.accountbar+.headline{margin-bottom:20px}
 .cards>.panel+.panel{margin-top:0}
 .cards.overview-points{grid-template-columns:repeat(2,minmax(0,1fr))}

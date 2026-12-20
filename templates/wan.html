@@ -1,0 +1,19 @@
+<section class="panel stack"><div class="headline"><h2>Интернет · WAN</h2><span class="badge">{{s.uplink}}</span></div>
+<p>Маршрутизатор {{s.nas}} использует одно подключение для всех своих сетей. При ошибке в параметрах можно потерять связь с устройством.</p>
+{% if wan_job %}<p role="status">{{wan_job.result|default:"Идёт настройка WAN. Обновите страницу через минуту."}}</p>{% endif %}
+<details><summary>Настроить подключение к провайдеру</summary>
+<form method="post" class="stack" id="wan">{% csrf_token %}
+<p>Здесь задаются новые параметры. Форма не считывает текущие настройки провайдера.</p>
+<label>Способ подключения<select name="method"><option value="dhcp">Получать адрес по DHCP</option><option value="static">Статический IPv4 · через WinBox</option></select></label>
+<div data-manual class="stack" hidden><label>Адрес и маска<input name="address" placeholder="192.0.2.10/24"></label><label>Шлюз провайдера<input name="gateway" placeholder="192.0.2.1"></label></div>
+<label>DNS-серверы<input name="dns" value="{{s.wan.dns}}" placeholder="Один или два адреса через запятую"></label>
+<div data-auto class="stack"><p>Для действующего DHCP можно изменить DNS удалённо. Пустое поле включит DNS провайдера и удалит вручную заданные DNS.</p>
+{% if s.connected %}<label><input type="checkbox" name="accept"> Подтверждаю замену DNS во всех сетях устройства</label>
+<button name="action" value="wan" disabled>Применить DNS удалённо</button>{% else %}<p>Для применения через кабинет дождитесь связи с устройством.</p>{% endif %}</div>
+<button name="action" value="wan-file" class="light">Скачать конфигурацию WAN ↓</button></form>
+<p>Для смены типа подключения настройте WAN на месте. Файл рассчитан на стандартный порт с одним DHCP-клиентом. Он заменит только статические адреса и маршруты, созданные Эфиром, и обновит DNS.</p>
+<ol><li>Сверьте данные с договором провайдера. Подключитесь по LAN через WinBox, сделайте резервную копию. Сохраните файл для возврата к DHCP.</li>
+<li>В Files загрузите efir-wan.rsc. В New Terminal выполните <code>/import file-name=efir-wan.rsc verbose=yes dry-run</code></li>
+<li>Если ошибок нет, включите Safe Mode и выполните <code>/import file-name=efir-wan.rsc</code></li>
+<li>Проверьте интернет и связь с кабинетом. При успехе выйдите из Safe Mode и удалите скрипт. При ошибке закройте сеанс без сохранения изменений.</li></ol></details></section>
+<script src="/static/wan.js?v={{ASSET_VERSION}}" defer></script>

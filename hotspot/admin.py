@@ -16,7 +16,7 @@ class Sites(admin.ModelAdmin):
     search_fields=['label','nas']
     list_filter=['active','role']
     def get_exclude(self,request,obj=None):
-        return ('plan','renew','until','owner','network','role','zone','hours','remember','duration')+(('source',) if obj and obj.tunnel else ())
+        return ('plan','renew','until','owner','network','role','wireless_link','wan','zone','hours','remember','duration')+(('source',) if obj and obj.tunnel else ())
     readonly_fields=['theme','hours','delivery','wifi_name','seen','internet']
 
 @admin.register(Binding)

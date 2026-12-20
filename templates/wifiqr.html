@@ -1,0 +1,12 @@
+<section class="panel qr-settings"><div class="stack">
+<h2>QR-код для подключения</h2>
+<p>Гость сканирует код камерой и подключается к сети «{{net.ssid}}». {% if net.mode == "private" %}<strong>Код содержит пароль Wi-Fi.</strong> Передавайте его только тем, кому разрешён доступ.{% else %}Для выхода в интернет понадобится пройти авторизацию на портале.{% endif %}</p>
+<form class="stack" id="wifi-qr" action="/desk/networks/{{net.key}}/qr/" method="post" data-ssid="{{net.ssid}}" data-mode="{{net.qr_style.caption|default:'wifi'}}">{% csrf_token %}
+<label>Надпись сверху<select name="caption">
+<option value="wifi">WIFI</option><option value="ssid">SSID · {{net.ssid}}</option><option value="custom">Свой текст</option></select></label>
+<label data-custom hidden>Текст над кодом<input maxlength="70" name="custom" value="{{net.qr_style.custom}}" placeholder="Например, Wi-Fi для гостей"></label>
+<div class="tools"><button type="button" class="light" data-show>Показать QR-код</button><button type="submit">Скачать PNG ↓</button></div>
+<small>Оформление сохраняется при скачивании. После изменения SSID или пароля скачайте новый код.</small>
+<output aria-live="polite"></output></form></div>
+<div class="qr-preview"><canvas width="1440" height="1660" hidden aria-label="Предпросмотр QR-кода сети"></canvas><div data-placeholder><svg viewBox="0 0 42 42" width="54" height="54" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 3h12v12H3zM27 3h12v12H27zM3 27h12v12H3zM25 25h5v5h9v9M24 33v6h6M39 21v4M21 5v8M4 21h11"/></svg><p>Предпросмотр</p></div></div></section>
+<script src="/static/wifiqr.js?v={{ASSET_VERSION}}" defer></script>

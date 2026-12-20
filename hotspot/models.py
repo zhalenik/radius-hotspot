@@ -81,6 +81,7 @@ class Network(m.Model):
     passphrase=m.BinaryField(null=True)
     host=m.ForeignKey('Site',null=True,blank=True,on_delete=m.PROTECT,related_name='extra_networks')
     removing=m.BooleanField(default=False)
+    qr_style=m.JSONField(default=dict,blank=True)
     on_air=m.BooleanField(default=False)
     syncing=m.BooleanField(default=False)
     failed=m.BooleanField(default=False)

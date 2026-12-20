@@ -46,7 +46,9 @@ def set_wifi(api,net):
     name=marker(net)
     ssid=validate_ssid(net.ssid)
     password=vault().decrypt(bytes(net.passphrase)).decode()
-    master=rows(api,WIFI,'name,mode,disabled,ssid',name=site.radio_name)
+    master=rows(api,WIFI,'name,mode,disabled,ssid,wireless-protocol',name=site.radio_name)
+    if not master or master[0].get('wireless-protocol') in ('nv2','nstreme'):raise ValueError('Нужен wireless с протоколом 802.11.')
+    if not rows(api,'/interface','name',name=site.uplink):raise ValueError('Проверьте порт провайдера.')
     if not master or master[0].get('disabled') or master[0].get('mode')!='ap-bridge' or ssid==master[0].get('ssid'):
         raise ValueError('Проверьте радиомодуль и SSID.')
     if net.on_air:
@@ -56,6 +58,9 @@ def set_wifi(api,net):
             invoke(api,path+'/set',**{'.id':current[0]['.id'],**fields})
     else:
         existing={p:{r['comment']:r for r in tagged(api,p,name)} for p in PATHS}
+        live=rows(api,WIFI,'ssid,security-profile,disabled,master-interface',name=name)
+        if live and not live[0].get('disabled',True) and live[0].get('ssid')==ssid and live[0].get('security-profile')==name and live[0].get('master-interface')==site.radio_name and name+'/server' in existing[DHCP]:
+            return
         occupied=[ipaddress.ip_network(r['dst-address'],strict=False) for r in rows(api,'/ip/route','dst-address')
                   if 'dst-address' in r and r['dst-address']!='0.0.0.0/0']
         own=None
@@ -111,6 +116,8 @@ def apply_radio(job):
     with closing(connect(job.site,135)) as api:
         if net.removing:cleanup(api,marker(net))
         else:set_wifi(api,net)
+    from .models import Site
+    Site.objects.filter(pk=job.site_id).update(seen=timezone.now(),reachable=True)
     if net.removing:
         with transaction.atomic():
             net.points.filter(virtual=True).delete()
@@ -138,9 +145,9 @@ def work_queue():
                     import traceback
                     trace=traceback.extract_tb(exc.__traceback__)
                     print('network',job.action,job.pk,type(exc).__name__,[f.lineno for f in trace if f.filename.endswith('shared.py')],flush=True)
-                    if job.action=='radio' and job.attempts<3 and (isinstance(exc,OSError) or type(exc).__name__=='ConnectionClosed'):
+                    if job.action=='radio' and job.attempts<4 and (isinstance(exc,OSError) or type(exc).__name__=='ConnectionClosed'):
                         from datetime import timedelta
-                        job.due=timezone.now()+timedelta(seconds=15)
+                        job.due=timezone.now()+timedelta(seconds=30)
                         job.save(update_fields=['due','attempts'])
                         continue
                     if job.action=='radio':Network.objects.filter(key=job.value,host=job.site).update(syncing=False,failed=True)

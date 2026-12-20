@@ -101,7 +101,7 @@ def register(request):
 @login_required
 def plan(request,key):
     s=get_object_or_404(sites(request.user),key=key)
-    if s.network_id:return redirect('/desk/billing/')
+    if s.network_id or request.company or s.material:return redirect('/desk/billing/')
     if request.method=='POST':
         try:
             billing(s,request.user,request.POST.get('action'),request.POST.get('version') if request.POST.get('offer') else None)

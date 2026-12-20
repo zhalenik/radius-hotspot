@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import path
 from django.contrib.auth.views import LogoutView
-from . import integrations as i, business, subscriptions, fleet, provision
+from . import integrations as i, business, subscriptions, fleet, provision, wifiqr
 from .channels import callback
 from . import views as v
 from . import desk as d, reports, controls, dashboard
@@ -12,6 +12,7 @@ urlpatterns=[
     path('desk/integrations/',i.manage),path('desk/integrations/<slug:key>/',i.manage),
     path('desk/verification/',i.manage,{'section':'verification'}),path('desk/verification/<slug:key>/',i.manage,{'section':'verification'}),
     path('internal/peers/',provision.peers),
+    path('desk/networks/<slug:key>/qr/',wifiqr.generate),
     path('desk/networks/',fleet.network_view),path('desk/networks/<slug:key>/',fleet.network_view),
     path('desk/devices/',fleet.devices),path('desk/devices/<slug:key>/',fleet.devices),
     path('desk/download/<slug:key>/',fleet.download),path('desk/factory/',fleet.factory),

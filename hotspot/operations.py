@@ -27,7 +27,7 @@ def rows(api,path,columns,**filters):
     return list(api.rawCmd(path+'/print','=.proplist='+columns,*['?'+k+'='+str(v) for k,v in filters.items()]))
 
 def radio(api,site=None,disabled=False):
-    row=rows(api,'/interface/wireless','.id,ssid,disabled,name',name=site.radio_name if site else 'wlan1')
+    row=rows(api,'/interface/wireless','.id,ssid,disabled,name',name=('efir-ap' if site.wireless_link else site.radio_name) if site else 'wlan1')
     if len(row)!=1 or not disabled and row[0].get('disabled',True):return None
     return row[0]
 
@@ -60,6 +60,12 @@ def queue_event(site,event):
         if not Task.objects.filter(site=site,action='notice',value=event,created__gt=timezone.now()-timedelta(minutes=15)).exists():
             Task.objects.create(site=site,action='notice',value=event)
 
+def extra_event(site,event):
+    for net in site.extra_networks.all():
+        value=event+':'+net.key
+        if event in net.events and net.profile.notify_email and not Task.objects.filter(site=site,action='notice',value=value,created__gt=timezone.now()-timedelta(minutes=15)).exists():
+            Task.objects.create(site=site,action='notice',value=value)
+
 def check(site):
     state=dict(reachable=False,internet=False,wifi_ready=False)
     try:
@@ -71,8 +77,9 @@ def check(site):
             hs=rows(api,'/ip/hotspot','interface,disabled,invalid,name',name='efir')
             state.update(reachable=True,wifi_ready=bool(wifi and (site.role=='ap' or (site.network_id and site.network.mode=='private') or any(not r.get('disabled') and not r.get('invalid') for r in hs))))
             if wifi:state['wifi_name']=wifi['ssid']
-            for addr in ('1.1.1.1','8.8.8.8'):
-                if any(r.get('received') for r in api('/ping',address=addr,count=1)):
+            if site.wireless_link:state['internet']=site.network.profile.online
+            for addr in (() if site.wireless_link else ('1.1.1.1','8.8.8.8')):
+                if any(r.get('received') for r in list(api('/ping',address=addr,count=1))):
                     state['internet']=True
                     break
             if site.role=='gateway' and not site.lifetime():disconnect(api,site)
@@ -80,7 +87,10 @@ def check(site):
     up=all(state[k] for k in ('reachable','internet','wifi_ready'))
     if not up and site.online and site.seen>timezone.now()-timedelta(seconds=100):return
     Site.objects.filter(pk=site.pk).update(seen=timezone.now(),**state)
-    if site.seen and up!=bool(site.reachable and site.internet and site.wifi_ready):queue_event(site,'online' if up else 'offline')
+    if site.seen and up!=bool(site.reachable and site.internet and site.wifi_ready):
+        event='online' if up else 'offline'
+        queue_event(site,event)
+        extra_event(site,event)
 
 def disconnect(api,site,customer_id=None):
     if customer_id is None and site.lifetime():return
@@ -102,11 +112,13 @@ def operation(task):
     if task.action=='email':return notify(task)
     if task.action=='notice':
         from .fleet import EVENTS
-        if not site.network_id or task.value not in site.network.events:return 'Уведомления выключены'
-        dest=site.network.profile.notify_email
+        event,_,key=task.value.partition(':')
+        net=site.extra_networks.filter(key=key).first() if key else site.network
+        if not net or event not in net.events:return 'Уведомления выключены'
+        dest=net.profile.notify_email
         config=ServiceConfig.objects.get(pk=1)
         with smtp(config) as connection:
-            if not EmailMessage('Эфир · '+EVENTS[task.value],site.network.label+' · '+site.label+' — '+EVENTS[task.value],config.sender,[dest],connection=connection).send():raise ValueError()
+            if not EmailMessage('Эфир · '+EVENTS[event],net.label+' · '+site.nas+' — '+EVENTS[event],config.sender,[dest],connection=connection).send():raise ValueError()
         return 'Уведомление отправлено'
     if task.action=='login':
         ch=Challenge.objects.filter(key=task.value,received__isnull=False,used=False,ticket__expires__gt=timezone.now(),

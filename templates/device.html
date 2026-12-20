@@ -13,14 +13,19 @@
 {% if job %}<p>{{job.result|default:"Синхронизация запланирована"}}</p>{% endif %}
 <a href="/desk/sessions/?site={{s.key}}">Сессии точки ↗</a>{% endif %}</section>
 <section class="panel stack"><h2>Настройка MikroTik</h2>
+{% if net %}<details><summary>Применить Wi-Fi через WinBox</summary>
+<p>Обычно достаточно сохранить имя и пароль в разделе «Сети». Если устройство уже настроено, но временно не на связи, скачайте файл параметров основной сети. Подключитесь по LAN, сохраните резервную копию и перенесите файл в Files. Выполните в New Terminal</p>
+<code>/import file-name=efir-wifi.rsc verbose=yes dry-run</code><p>Если ошибок нет, выполните</p><code>/import file-name=efir-wifi.rsc</code><p>Удалите файл после применения. Пароль защищённой сети входит в файл.</p>
+<form method="post">{% csrf_token %}<button class="light" name="action" value="wifi-file">Скачать настройки Wi-Fi ↓</button></form></details>{% endif %}
 {% if s.material %}<p>Пакет создан для этой точки. {% if net %}Привязка к сети {{net.label}} уже выполнена.{% else %}Перед выдачей клиенту установите пакет. Радио включится после привязки к сети.{% endif %}</p>
 <form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button>Скачать конфигурацию и инструкцию ↓</button></form>
-<ol><li>Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP на {{s.uplink}}. Радиомодуль — {{s.radio_name}}.</li>
+{% if s.wireless_link %}<p>Сначала откройте README.md из архива. Настройте мост и служебную сеть на маршрутизаторе, затем загрузите efir.rsc на точку доступа. Для каждого файла выполняйте проверку в WinBox. Ключи и пароли в архиве конфиденциальны.</p>{% else %}<ol><li>Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP на {{s.uplink}}. Радиомодуль — {{s.radio_name}}.</li>
 <li>Войдите по кабелю через WinBox, смените заводской пароль и сделайте резервную копию. Проверьте DNS и интернет. Импорт изменит Wi-Fi, отключит IPv6 и включит управление через WireGuard.</li>
 <li>Откройте README из архива. Перенесите файлы в Files и выполните проверку в терминале.<code>/import file-name=efir.rsc verbose=yes dry-run</code></li>
-<li>При отсутствии ошибок выполните <code>/import file-name=efir.rsc</code> Проверьте статус через две минуты. Удалите скрипт с роутера.</li></ol><p>Архив и вывод проверки содержат секреты. Не пересылайте их. Не импортируйте поверх работающей конфигурации.</p>
+<li>При отсутствии ошибок выполните <code>/import file-name=efir.rsc</code> Проверьте статус через две минуты. Удалите скрипт с устройства.</li></ol><p>Архив и вывод проверки содержат секреты. Не пересылайте их. Не импортируйте поверх работающей конфигурации.</p>{% endif %}
 {% else %}<p>Шлюз установлен индивидуально. Конфигурация для нового устройства может нарушить его работу.</p>
-{% if net.company.plan.mesh and s.role == 'gateway' %}<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button class="light" name="mode" value="trunk">Скачать дополнение для проводных AP ↓</button></form>{% endif %}{% endif %}
+{% if net.company.plan.mesh and s.role == 'gateway' %}<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button class="light" name="mode" value="trunk">Скачать дополнение для проводных точек доступа ↓</button></form>{% endif %}{% endif %}
 <details><summary>Как подключить точку доступа по кабелю</summary><p>Подключите ether1 дополнительной точки к коммутатору. Передайте VLAN 184 с тегом до bridge шлюза. Для управления точкой нужен отдельный интернет с DHCP без тега. Не включайте второй DHCP-сервер в гостевом VLAN. На старом шлюзе сначала установите дополнение для точек доступа.</p></details>
 <div class="tools"><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">WinBox ↗</a><a href="https://mikrotik.com/download" target="_blank" rel="noopener">RouterOS ↗</a><a href="https://manual.mikrotik.com/docs/cli-reference/import/" target="_blank" rel="noopener">Импорт ↗</a></div></section></div>
+{% if net and s.role == 'gateway' %}{% include 'wan.html' %}{% endif %}
 <script src="/static/command.js?v={{ASSET_VERSION}}"></script>{% endblock %}

@@ -49,6 +49,20 @@ def trunk():
 /interface wireless enable wlan1
 """
 
+def wifi_update(s):
+    from .operations import validate_ssid
+    wifi='efir-ap' if s.wireless_link else s.radio_name
+    if not re.fullmatch('wlan[12]|efir-ap',wifi):raise ValueError('Проверьте радиомодуль.')
+    net=s.network
+    lines=[f':if ([/system identity get name] != {q(s.nas)}) do={{ :error "Wrong device" }}',
+           f':if ([:len [/interface wireless find name={wifi}]] != 1) do={{ :error "Check radio" }}']
+    if net.mode=='private':
+        key=vault().decrypt(bytes(net.passphrase)).decode()
+        lines.append(':if ([:len [/interface wireless security-profiles find name=efir-private]] != 1) do={ :error "Check security" }')
+        lines.append('/interface wireless security-profiles set [find name=efir-private] wpa2-pre-shared-key='+q(key))
+    lines.append(f'/interface wireless set [find name={wifi}] ssid={q(validate_ssid(net.ssid))}')
+    return '\r\n'.join(lines)+'\r\n'
+
 def config(s):
     k=material(s)
     host=settings.PUBLIC_HOST
@@ -73,6 +87,8 @@ def config(s):
 :if ([:len [/interface find name=efir-wg]] > 0) do={{ :error "Already configured" }}
 :if ([:len [/interface wireless find name={wifi}]] != 1) do={{ :error "Wireless package required" }}
 :if ([:len [/ip dhcp-client find interface={wan}]] != 1) do={{ :error "Configure WAN DHCP on {wan} first" }}
+:if ([:len [/interface bridge port find interface={wan}]] != 0) do={{ :error "Uplink must be outside LAN" }}
+:if ([:len [/ip firewall filter find]] = 0) do={{ :error "Default firewall required" }}
 :if ([:len [/ip hotspot find]] > 0) do={{ :error "Use a clean router" }}
 :if ([:len [/interface bridge find name=bridge]] != 1) do={{ :error "Default LAN bridge required" }}
 /interface wireless disable {wifi}
@@ -126,12 +142,20 @@ def config(s):
             lines.append('/ip firewall filter add chain=efir-guest dst-address='+cidr+' action=drop')
         lines.extend(['/ip firewall filter add chain=efir-guest out-interface='+wan+('' if private else ' hotspot=auth')+' action=accept','/ip firewall filter add chain=efir-guest action=drop'])
     lines.append(f'/interface wireless set {wifi} mode=ap-bridge ssid={q(target)} security-profile={"efir-private" if private else "efir-open"} default-forwarding=no frequency=auto wps-mode=disabled disabled={"no" if s.network_id else "yes"}')
-    return '\r\n'.join(lines)+'\r\n'
+    script='\r\n'.join(lines)+'\r\n'
+    if s.wireless_link:
+        from .backhaul import satellite
+        return satellite(s,script)
+    return script
 
 def package(s,mesh=False):
     output=io.BytesIO()
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
         z.writestr('efir.rsc',trunk() if mesh else config(s))
+        if not mesh and s.wireless_link:
+            from .backhaul import router_link
+            z.writestr('router-link.rsc',router_link(s,os.environ.get('EFIR_WG_ENDPOINT','')))
+            if not s.network.profile.material:z.writestr('router-bridge.rsc',trunk())
         if not mesh and s.role=='gateway' and (not s.network_id or s.network.mode=='hotspot'):
             html=(settings.BASE_DIR/'deploy/login.html').read_text(encoding='utf-8').replace('__HOST__',settings.PUBLIC_HOST).replace('__SITE__',s.key)
             z.writestr('efir/login.html',html)
@@ -142,19 +166,29 @@ def package(s,mesh=False):
     return output.getvalue()
 
 def instructions(s,mesh):
+    if s.wireless_link:
+        return f"""# Точка доступа {s.nas} · соединение по Wi-Fi
+Нужны два MikroTik с пакетом wireless и общим диапазоном 802.11. Расположите точку в зоне уверенного приёма основного Wi-Fi. Радиоканал общий, поэтому скорость может снизиться. Подключать кабель между устройствами не нужно.
+1. Подключайтесь к каждому устройству по его LAN через WinBox https://mikrotik.com/download/winbox. Задайте пароль, сохраните резервные копии обоих устройств. Работайте при отсутствии гостей.
+2. На маршрутизаторе {s.network.profile.nas} нужен мост efir-lan. Если его нет, проверьте наличие файла router-bridge.rsc и примените его первым. Он переносит работающий хотспот с wlan1 на мост. Этот шаг прерывает гостевые подключения. Если мост уже есть, пропустите этот файл.
+3. На том же маршрутизаторе примените router-link.rsc один раз. Он создаст служебную сеть WPA2 и канал EoIP до точки доступа. Проверьте, что подсеть из комментария в начале файла свободна.
+4. На новой точке доступа со стандартной конфигурацией выполните efir.rsc. Скрипт изменит Wi-Fi, отключит IPv6 и DHCP-клиент на {s.uplink}. Управление пойдёт через основной маршрутизатор. Доступ через LAN останется для обслуживания.
+5. Для каждого файла сначала загрузите его в Files, затем в New Terminal выполните /import file-name=efir.rsc verbose=yes dry-run с именем нужного файла. Если ошибок нет, выполните /import file-name=efir.rsc с тем же именем. Удалите файлы после применения. Они содержат ключи доступа.
+6. Проверьте появление {s.nas} в кабинете и выдачу адреса клиенту от основного маршрутизатора. При ошибке восстановите резервные копии через WinBox.
+"""
     text=f"""# Эфир · {s.label}
 Сохраните архив в закрытом месте. В файле могут быть ключи устройства.
 WinBox https://mikrotik.com/download/winbox
 RouterOS https://mikrotik.com/download
 Инструкция https://manual.mikrotik.com/docs/cli-reference/import/
 
-{('Только для ранее настроенного шлюза Эфира с wlan1. Выведите гостей из сети на время работ. Сохраните резервную копию. Подключите AP к ether4 шлюза через коммутатор. На bridge должен быть тегированный VLAN 184. Для управления AP нужен независимый DHCP на нетегированном канале.' if mesh else 'Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP-клиентом на ether1. Не импортируйте поверх действующей конфигурации. Войдите по кабелю из LAN в WinBox, смените заводской пароль и сохраните резервную копию. Проверьте выход в интернет, DNS и UDP 51821. Распакуйте архив. Если есть каталог efir, загрузите его целиком через Files в корень устройства. Если доступна постоянная память flash, разместите каталог в flash и измените html-directory на flash/efir в скрипте до импорта.')}
+{('Только для ранее настроенного шлюза Эфира с wlan1. Выведите гостей из сети на время работ. Сохраните резервную копию. Подключите точку доступа к ether4 шлюза через коммутатор. На bridge должен быть тегированный VLAN 184. Для управления точкой доступа нужен независимый DHCP на нетегированном канале.' if mesh else 'Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP-клиентом на ether1. Не импортируйте поверх действующей конфигурации. Войдите по кабелю из LAN в WinBox, смените заводской пароль и сохраните резервную копию. Проверьте выход в интернет, DNS и UDP 51821. Распакуйте архив. Если есть каталог efir, загрузите его целиком через Files в корень устройства. Если доступна постоянная память flash, разместите каталог в flash и измените html-directory на flash/efir в скрипте до импорта.')}
 Загрузите efir.rsc в Files. Откройте New Terminal.
 Проверка — /import file-name=efir.rsc verbose=yes dry-run
 Не публикуйте вывод проверки, он содержит секреты.
 Импорт при успешной проверке — /import file-name=efir.rsc
 Удалите файл efir.rsc с роутера после успешного импорта.
-{'Проводная AP получает управление по нетегированному DHCP на ether1. Гостевой VLAN 184 должен доходить до bridge основного шлюза. Адреса гостям выдаёт только главный шлюз. Не подключайте два кабеля к одному сегменту.' if s.role=='ap' else 'Порт для расширения сети использует VLAN 184. Не передавайте гостевой VLAN в недоверенные порты.'}
+{'Точка доступа получает параметры управления по нетегированному DHCP на ether1. Гостевой VLAN 184 должен доходить до bridge основного шлюза. Адреса гостям выдаёт только главный шлюз. Не подключайте два кабеля к одному сегменту.' if s.role=='ap' else 'Порт для расширения сети использует VLAN 184. Не передавайте гостевой VLAN в недоверенные порты.'}
 Проверьте связь в https://{settings.PUBLIC_HOST}/desk/devices/{s.key}/ через две минуты. При ошибке восстановите сохранённую конфигурацию. Не импортируйте файл повторно.
 """
     return text if mesh else text.replace('ether1',s.uplink)

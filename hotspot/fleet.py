@@ -136,7 +136,7 @@ def attach(request,network):
         if not re.fullmatch('ether[1-9]',point.uplink) or point.radio_name not in ('wlan1','wlan2'):raise ValueError('Проверьте интерфейсы.')
     if ap and p.get('link')=='wifi':
         if point.setup_ready:raise ValueError('Для беспроводного соединения нужна новая конфигурация точки.')
-        raise ValueError('Выберите подключение по кабелю.')
+        point.wireless_link=True
     if not ap:
         # Keep the actual gateway key (including preprinted hardware IDs). Move all profile settings.
         for field in ('theme','hours','zone','duration','remember','landing_mode','landing_url','landing_html','image','logo','only_clients',
@@ -184,11 +184,22 @@ def network_view(request,key=None):
 @login_required
 def devices(request,key=None):
     qs=sites(request.user)
-    if request.user.is_superuser:qs=Site.objects.filter(virtual=False)
+    if request.user.is_superuser and not request.company:qs=Site.objects.filter(virtual=False)
+    elif request.user.is_superuser:qs=qs|Site.objects.filter(virtual=False,network=None,owner=None)
     if not key:return redirect('/desk/networks/')
     point=get_object_or_404(qs,key=key)
     if request.method=='POST' and point.network_id:
         try:
+            if request.POST.get('action') in ('wan','wan-file'):
+                from .wan import configure
+                file=configure(point,request.POST)
+                if file is not None:return file
+                messages.success(request,'Запрошена настройка WAN.')
+                return redirect(request.path)
+            if request.POST.get('action')=='wifi-file':
+                from .wan import attachment
+                from .provision import wifi_update
+                return attachment('efir-wifi',wifi_update(point))
             if request.POST.get('action')=='sync':
                 if not point.connected:raise ValueError('Точка недоступна.')
                 if not Task.objects.filter(site=point,action='sync',completed=None).exists():Task.objects.create(site=point,action='sync')
@@ -198,7 +209,7 @@ def devices(request,key=None):
             messages.success(request,'Сохранено.')
             return redirect(request.path)
         except ValueError as exc:messages.error(request,str(exc))
-    return render(request,'device.html',dict(s=point,net=point.network,job=Task.objects.filter(site=point,action='sync').order_by('-created').first()))
+    return render(request,'device.html',dict(s=point,net=point.network,wan_job=Task.objects.filter(site=point,action='wan').order_by('-created').first(),job=Task.objects.filter(site=point,action='sync').order_by('-created').first()))
 
 @never_cache
 @login_required
@@ -230,8 +241,9 @@ def factory(request):
 @transaction.atomic
 def download(request,key):
     from .provision import package
-    qs=Site.objects.all() if request.user.is_superuser else sites(request.user)
-    s=get_object_or_404(qs.select_for_update(),key=key,virtual=False)
+    qs=sites(request.user)
+    if request.user.is_superuser:qs=Site.objects.all() if not request.company else Site.objects.filter(pk__in=qs.values('pk'))|Site.objects.filter(network=None,owner=None)
+    s=get_object_or_404(Site.objects.select_for_update().filter(pk__in=qs.values('pk')),key=key,virtual=False)
     if not s.network_id and not request.user.is_superuser:raise PermissionDenied
     mesh=request.POST.get('mode')=='trunk'
     if mesh and (not s.network_id or s.role!='gateway' or not s.network.company.plan.mesh):raise PermissionDenied

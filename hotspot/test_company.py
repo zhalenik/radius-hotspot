@@ -27,6 +27,25 @@ class CompaniesTests(TestCase):
     def own(self):
         self.assertEqual(self.client.post(self.page,{'action':'own','label':'Router'}).status_code,302)
         return self.net.devices.last()
+    def test_wifi_qr(self):
+        from .wifiqr import payload
+        self.assertEqual(payload(self.net),'WIFI:T:nopass;S:Guests;;')
+        self.net.mode='private'
+        self.net.ssid='Сеть;:,'
+        self.net.passphrase=vault().encrypt(b'wifi;demo')
+        self.net.save()
+        self.assertEqual(payload(self.net),r'WIFI:T:WPA;S:Сеть\;\:\,;P:wifi\;demo;;')
+        path=self.page+'qr/'
+        self.assertEqual(self.client.get(path).status_code,405)
+        res=self.client.post(path)
+        self.assertEqual(res['Content-Type'],'image/png')
+        self.assertIn('no-store',res['Cache-Control'])
+        self.assertNotContains(self.client.get(self.page),'wifi;demo')
+        self.assertEqual(self.client.post(path,dict(save='1',caption='custom',custom='Для гостей')).status_code,204)
+        self.net.refresh_from_db()
+        self.assertEqual(self.net.qr_style['custom'],'Для гостей')
+        self.client.force_login(User.objects.create(username='unknown'))
+        self.assertEqual(self.client.post(path).status_code,404)
     def test_profile(self):
         self.assertTrue(self.net.profile.virtual)
         self.assertContains(self.client.get(self.page),'Привязать')
@@ -124,6 +143,23 @@ class CompaniesTests(TestCase):
         with self.assertRaises(ValueError):settle(Purchase.objects.get(paid=None).pk)
         self.org.refresh_from_db()
         self.assertEqual(self.org.until,until)
+    def test_cancel_order_and_renewal(self):
+        plan=Plan.objects.create(title='Next',monthly=2200)
+        data=dict(action='choose',plan=plan.pk,version=self.policy.pk,offer='on')
+        self.client.post('/desk/billing/',data)
+        bill=Purchase.objects.get()
+        self.client.post('/desk/billing/',dict(action='cancel',order=bill.pk))
+        self.assertFalse(settle(bill.pk))
+        self.assertFalse(Charge.objects.exists())
+        self.org.plan=plan
+        self.org.renew=True
+        self.org.until=timezone.localdate()+timedelta(days=2)
+        self.org.save()
+        from .subscriptions import renew_due
+        renew_due()
+        renew_due()
+        self.assertEqual(Purchase.objects.filter(paid=None,cancelled=None).count(),1)
+        self.assertFalse(Charge.objects.exists())
     def test_sticker(self):
         admin=User.objects.create(username='sys',is_superuser=True,is_staff=True)
         self.client.force_login(admin)
@@ -170,6 +206,34 @@ class CompaniesTests(TestCase):
         self.assertIn(b'wpa2-psk',cfg)
         self.assertNotIn('efir/login.html',z.namelist())
         self.assertNotContains(self.client.get(self.page),'Secret-Wifi')
+    @patch.dict(os.environ,EFIR_RADIUS_SEED='example',EFIR_WG_PUBLIC='example',EFIR_WG_ENDPOINT='192.0.2.123')
+    def test_link_and_wan(self):
+        main=self.own()
+        self.client.post(self.page,dict(action='own',link='wifi',label='AP'))
+        ap=self.net.devices.get(role='ap')
+        self.assertTrue(ap.wireless_link)
+        data=self.client.post('/desk/download/'+ap.key+'/')
+        z=zipfile.ZipFile(io.BytesIO(data.content))
+        cfg=z.read('efir.rsc')
+        self.assertIn(b'mode=station ',cfg)
+        self.assertNotIn(b'/ip dhcp-server add',cfg)
+        self.assertIn(b'efir-ap',cfg)
+        self.assertIn(b'efir-eoip',z.read('router-link.rsc'))
+        self.assertNotIn(b'vlan-id=184',cfg)
+        path='/desk/devices/'+ap.key+'/'
+        data=dict(action='wan-file',method='static',address='192.0.2.20/24',gateway='192.0.2.1',dns='1.1.1.1')
+        self.assertEqual(self.client.post(path,data).status_code,404)
+        self.assertNotContains(self.client.get(path),'Интернет · WAN')
+        path='/desk/devices/'+main.key+'/'
+        self.assertContains(self.client.get(path),'Интернет · WAN')
+        self.assertContains(self.client.post(path,data),'gateway=192.0.2.1')
+        self.assertContains(self.client.post(path,dict(action='wifi-file')),'/interface wireless set')
+        self.assertEqual(self.client.post(path,dict(data,action='wan',accept='on')).status_code,200)
+        self.assertEqual(self.client.post(path,dict(data,gateway='192.0.2.1;invalid')).get('Content-Disposition'),None)
+        self.assertFalse(Task.objects.filter(action='wan').exists())
+        Site.objects.filter(pk=main.pk).update(seen=timezone.now(),reachable=True)
+        self.client.post(path,dict(action='wan',method='dhcp',accept='on',dns='1.1.1.1'))
+        self.assertEqual(Task.objects.get(action='wan').site,main)
     def test_remember_without_cookie(self):
         s=self.own()
         c=Customer.objects.create(site=s,phone='+70000000009',document=self.policy)
