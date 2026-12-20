@@ -32,7 +32,8 @@ def tagged(api,path,name):
     return [r for r in rows(api,path,'.id,comment') if r.get('comment','').startswith(name+'/')]
 
 def cleanup(api,name):
-    for w in tagged(api,WIFI,name):
+    for w in rows(api,WIFI,'.id,comment,disabled'):
+        if w.get('comment')!=name+'/ap' or w.get('disabled'):continue
         invoke(api,WIFI+'/set',**{'.id':w['.id'],'disabled':'yes'})
     for path in PATHS:
         for r in tagged(api,path,name):
@@ -54,22 +55,30 @@ def set_wifi(api,net):
             if len(current)!=1:raise ValueError('Не найден интерфейс.')
             invoke(api,path+'/set',**{'.id':current[0]['.id'],**fields})
     else:
-        if net.failed or tagged(api,SEC,name):cleanup(api,name)
+        existing={p:{r['comment']:r for r in tagged(api,p,name)} for p in PATHS}
         occupied=[ipaddress.ip_network(r['dst-address'],strict=False) for r in rows(api,'/ip/route','dst-address')
                   if 'dst-address' in r and r['dst-address']!='0.0.0.0/0']
-        choice=next((x for x in range(1,255) if not any(ipaddress.ip_network(f'10.221.{x}.0/24').overlaps(subnet) for subnet in occupied)),None)
+        own=None
+        for r in rows(api,'/ip/address','address,comment'):
+            addr=r.get('address','')
+            if r.get('comment')==name+'/address':own=int(addr.split('.')[2])
+            elif addr:occupied.append(ipaddress.ip_network(addr,strict=False))
+        choice=own or next((x for x in range(1,255) if not any(ipaddress.ip_network(f'10.221.{x}.0/24').overlaps(subnet) for subnet in occupied)),None)
         if not choice:raise ValueError('Нет свободной подсети.')
         prefix=f'10.221.{choice}.'
         cidr=prefix+'0/24'
         gw=prefix+'1'
         def add(path,tag,**params):
+            if name+'/'+tag in existing[path]:
+                if path==SEC:invoke(api,path+'/set',**{'.id':existing[path][name+'/'+tag]['.id'],'wpa2-pre-shared-key':password})
+                return
             invoke(api,path+'/add',comment=name+'/'+tag,**params)
         add(SEC,'key',name=name,mode='dynamic-keys',authentication_types='wpa2-psk',unicast_ciphers='aes-ccm',
             group_ciphers='aes-ccm',wpa2_pre_shared_key=password)
         add(WIFI,'ap',name=name,master_interface=site.radio_name,security_profile=name,ssid=ssid,mode='ap-bridge',
             disabled='yes',default_forwarding='no',wps_mode='disabled')
         # Insert all rules before pre-existing rules, in their declared order.
-        first=next((r['.id'] for r in rows(api,V4,'.id,dynamic') if not r.get('dynamic')),None)
+        first=next((r['.id'] for r in rows(api,V4,'.id,dynamic,comment') if not r.get('dynamic') and not r.get('comment','').startswith(name+'/')),None)
         if not first:raise ValueError('Нужен настроенный межсетевой экран.')
         def rule(tag,chain,action,**kw):
             add(V4,tag,chain=chain,action=action,place_before=first,**kw)
@@ -90,7 +99,7 @@ def set_wifi(api,net):
         add(DHCP+'/network','lease',address=cidr,gateway=gw,dns_server='1.1.1.1,8.8.8.8')
         add(DHCP,'server',name=name,interface=name,address_pool=name,lease_time='2h',disabled='no')
         w=tagged(api,WIFI,name)[0]
-        invoke(api,WIFI+'/set',**{'.id':w['.id'],'disabled':'no'})
+        invoke(api,WIFI+'/set',**{'.id':w['.id'],'disabled':'no','ssid':ssid})
     found=rows(api,WIFI,'ssid,security-profile,disabled,master-interface',name=name)
     if not found or found[0].get('disabled',True) or found[0].get('ssid')!=ssid or found[0].get('security-profile')!=name or found[0].get('master-interface')!=site.radio_name:
         raise ValueError('Не удалось проверить Wi-Fi.')
@@ -99,7 +108,7 @@ def apply_radio(job):
     net=Network.objects.filter(key=job.value,host=job.site,mode='private',syncing=True).first()
     if not net:return 'Настройка завершена'
     if job.site.role!='gateway' or job.site.network.company_id!=net.company_id:raise ValueError()
-    with closing(connect(job.site,40)) as api:
+    with closing(connect(job.site,135)) as api:
         if net.removing:cleanup(api,marker(net))
         else:set_wifi(api,net)
     if net.removing:
@@ -129,7 +138,7 @@ def work_queue():
                     import traceback
                     trace=traceback.extract_tb(exc.__traceback__)
                     print('network',job.action,job.pk,type(exc).__name__,[f.lineno for f in trace if f.filename.endswith('shared.py')],flush=True)
-                    if job.action=='radio' and job.attempts<2 and isinstance(exc,(OSError,ConnectionError)):
+                    if job.action=='radio' and job.attempts<3 and (isinstance(exc,OSError) or type(exc).__name__=='ConnectionClosed'):
                         from datetime import timedelta
                         job.due=timezone.now()+timedelta(seconds=15)
                         job.save(update_fields=['due','attempts'])
