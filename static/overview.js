@@ -17,7 +17,7 @@ document.querySelectorAll('.chart').forEach((el,k)=>{
  const traffic=k===2, max=Math.max(1,...data.map(r=>traffic?r[3]+r[4]:r[k+1]));
  const area=tag(el,'div','bars'),tip=tag(el,'output','tip');
  const dense=data.length>8;
- area.style.width='max(100%,'+(data.length*(dense?17:40))+'px)';
+ area.style.width='max(100%,'+(data.length*(traffic?75:46))+'px)';
  data.forEach((r,i)=>{
   const col=tag(area,'button','col'),box=tag(col,'div','stacked');
   const label=r[0];
@@ -28,9 +28,13 @@ document.querySelectorAll('.chart').forEach((el,k)=>{
    const h=r[n]/max*100;
    tag(box,'div','bar b'+n).style.height=h?'max(2px,'+h+'%)':'0';
   }
-  const visible=!dense||i%4===0;
+  const sum=traffic?r[3]+r[4]:r[k+1];
+  const value=tag(box,'span','value',traffic?bytes(sum):sum.toLocaleString('ru-RU'));
+  value.style.bottom=(sum/max*100)+'%';
+  col.title=text;
+  const visible=true;
   let short=label;
-  if(group.value==='hour')short=label.slice(6,8)+'ч';
+  if(group.value==='hour')short=label.replace(' ','\n');
   if(group.value==='month')short=label.slice(0,2)+'.'+label.slice(-2);
   if(group.value==='day')short=label.replace(' ','\n');
   tag(col,'div','tick',visible?short:'');
@@ -70,36 +74,3 @@ async function refreshCounters(){
 }
 setInterval(refreshCounters,60000);
 document.addEventListener('visibilitychange',refreshCounters);
-const claim=document.querySelector('#claim');
-function reveal(){
- const key=location.hash.slice(1);
- if(key==='claim'||/^[\w-]{25,40}$/.test(key)){
-  claim.open=true;
-  if(key!=='claim'){claim.querySelector('[name=code]').value=key;history.replaceState(null,'',location.pathname+'#claim')}
-  claim.scrollIntoView();
- }
-}
-window.addEventListener('hashchange',reveal);reveal();
-for(const form of document.querySelectorAll('.command'))form.onsubmit=async e=>{
- e.preventDefault();
- const card=form.closest('.point'),output=card.querySelector('output'),button=form.querySelector('button');
- button.dataset.busy='1';button.disabled=true;output.textContent='Выполняем команду…';
- try{
-  const req=await fetch(form.action,{method:'POST',body:new FormData(form)});
-  const job=await req.json();
-  if(!job.id){output.textContent=job.error;return}
-  for(let i=0;i<35;i++){
-   await new Promise(resolve=>setTimeout(resolve,1500));
-   const status=await (await fetch(form.action+'status/?id='+job.id)).json();
-   if(!status.done)continue;
-   output.textContent=status.result;
-   if(status.ok){
-    if(status.speed)card.querySelector('.speed').textContent=status.speed+' Мбит/с';
-    if(status.wifi)card.querySelector('.wifi').textContent=status.wifi;
-   }
-   return;
-  }
-  output.textContent='Обновите страницу для проверки результата.';
- }catch{output.textContent='Нет связи с сервером.'}
- finally{delete button.dataset.busy;button.disabled=false}
-};

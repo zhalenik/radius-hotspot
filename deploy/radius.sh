@@ -7,6 +7,21 @@ if [ "$1" = check ]; then
   printf 'build-only' > /run/bridge.key
 else
   cp /run/private/clients.conf clients.conf
+  if [ -f /run/private/peers.seed ]; then
+    python - <<'PY' >> clients.conf
+from pathlib import Path
+import hmac
+key=Path('/run/private/peers.seed').read_text().strip().encode()
+assert len(key)>=32
+for i in range(3,254):
+    addr='10.245.91.'+str(i)
+    print('client point_'+str(i)+' {')
+    print(' ipaddr = '+addr)
+    print(' secret = '+hmac.digest(key,addr.encode(),'sha256').hex())
+    print(' require_message_authenticator = yes')
+    print('}')
+PY
+  fi
   cp /run/private/bridge.key /run/bridge.key
 fi
 chown root:freerad clients.conf /run/bridge.key

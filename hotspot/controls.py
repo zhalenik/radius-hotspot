@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from .models import Task,Customer,ServiceConfig
-from .reports import sites
+from .reports import sites,profiles
 from .operations import validate_ssid
 
 ZONES=[
@@ -28,13 +28,13 @@ ZONES=[
 
 @login_required
 def designer(request):
-    s=sites(request.user).first()
+    s=profiles(request.user).first()
     return redirect('/desk/point/'+s.key+'/' if s else '/desk/')
 
 @login_required
 def schedule(request,key=None):
     from .desk import minute,fmt
-    points=sites(request.user)
+    points=profiles(request.user)
     site=get_object_or_404(points,key=key) if key else points.first()
     if not key:return redirect('/desk/schedule/'+site.key+'/' if site else '/desk/')
     p=request.POST
@@ -59,7 +59,7 @@ def schedule(request,key=None):
 
 @login_required
 def guard(request,key=None):
-    points=sites(request.user)
+    points=profiles(request.user)
     site=get_object_or_404(points,key=key) if key else points.first()
     if not key:return redirect('/desk/guard/'+site.key+'/' if site else '/desk/')
     people=Customer.objects.filter(site=site)
@@ -81,6 +81,10 @@ def guard(request,key=None):
                 if mode=='email' and not ready:raise ValidationError('Сначала настройте почту в системном кабинете.')
                 if len(email)>254:raise ValidationError('Слишком длинный адрес.')
                 points.filter(pk=site.pk).update(guard=mode,threshold=threshold,notify_email=email)
+                if site.network_id:
+                    net=site.network
+                    net.events=[n for n in net.events if n!='guard']+(['guard'] if mode=='email' or (mode=='ban' and 'guard' in net.events) else [])
+                    net.save(update_fields=['events'])
                 messages.success(request,'Правила сохранены.')
             return redirect(request.path)
         except (ValueError,KeyError):messages.error(request,'Проверьте значение порога.')
@@ -95,6 +99,7 @@ def router(request,key):
     s=get_object_or_404(sites(request.user).select_for_update(),key=key)
     action=request.POST.get('action')
     try:
+        if action=='ssid' and s.network_id:raise ValueError('Имя Wi-Fi задаётся в настройках сети.')
         if action not in ('speed','ssid') or not s.connected or not s.wifi_ready:raise ValueError('Управление точкой недоступно.')
         if action=='speed' and not s.internet:raise ValueError('Точка без доступа в интернет.')
         value=validate_ssid(request.POST.get('ssid','')) if action=='ssid' else ''

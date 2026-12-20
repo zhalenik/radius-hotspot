@@ -160,6 +160,7 @@ class VerificationTests(TestCase):
             self.assertNotContains(r,'offer-only')
             self.assertEqual(r.content.decode().count('-only'),1)
         self.assertEqual(self.client.get('/terms/?section=offer').status_code,404)
-        self.assertEqual(self.client.post('/login/',creds).status_code,302)
+        self.assertEqual(self.client.post('/login/',creds).status_code,200)
+        self.client.force_login(self.owner)
         self.assertFalse(Acceptance.objects.exists())
         self.assertContains(self.client.get('/terms/?section=offer'),'offer-only')

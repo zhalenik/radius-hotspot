@@ -1,0 +1,1 @@
+{% if site.network_id %}<div class="subnav"><a href="/desk/notifications/{{site.network.key}}/">Письма администраторам</a>{% if site.network.mode == 'hotspot' %}<a href="/desk/verification/{{site.key}}/">Подтверждение и шаблон SMS</a><a href="/desk/integrations/{{site.key}}/">Интеграции</a>{% endif %}<a href="/desk/networks/{{site.network.key}}/">К сети ↗</a></div>{% endif %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block content %}
+<h1>Профиль</h1><div class="cards"><div><section class="panel stack"><h2>Личные данные</h2>
+<form method="post" class="stack">{% csrf_token %}{% if org %}<label>Название компании<input name="title" value="{{org.title}}" maxlength="100" required></label>{% endif %}
+<label>Имя<input name="name" value="{{user.first_name}}" maxlength="100" placeholder="Необязательно"></label>
+<label>Электронная почта<input type="email" name="email" value="{{user.email}}"></label>
+<p>{{user.account.mobile|default:"Номер пока не привязан"}}</p><button name="action" value="save">Сохранить</button></form></section>
+{% if user.is_superuser %}<details class="panel"><summary>Изменить пароль системного доступа</summary>
+<form method="post" class="stack">{% csrf_token %}<label>Действующий пароль<input type="password" name="old_password" autocomplete="current-password" required></label><label>Новый пароль<input type="password" name="password" autocomplete="new-password" required></label><label>Повторите пароль<input type="password" name="repeat" autocomplete="new-password" required></label><button name="action" value="password">Изменить пароль</button></form></details>{% endif %}</div>
+{% if org %}<section class="panel stack"><h2>Администраторы</h2>
+{% for member in org.admins.all %}<div class="headline event"><div><strong>{{member.first_name|default:'Администратор'}}</strong><br><small>{{member.account.mobile}} {% if org.owner_id == member.pk %}· Владелец{% endif %}</small></div>
+{% if org.owner_id != member.pk %}{% if org.owner_id == user.pk or user.is_superuser %}<form method="post">{% csrf_token %}<input type="hidden" name="member" value="{{member.pk}}"><button class="light" name="action" value="revoke">Убрать доступ</button></form>{% endif %}{% endif %}</div>{% endfor %}
+{% for invite in pending %}<form method="post" class="headline">{% csrf_token %}<input name="invitation" type="hidden" value="{{invite.pk}}"><small>{{invite.mobile}} · ждём до {{invite.expires|date:"d.m"}}</small><button name="action" class="light" value="cancel">Отменить</button></form>{% endfor %}
+<form method="post" class="stack">{% csrf_token %}<label>Номер нового администратора<input type="tel" name="phone" placeholder="+7" required></label>
+<p>После регистрации или входа по этому номеру администратор получит доступ ко всем сетям, клиентам и тарифу компании. Приглашение расходует одну SMS.</p><button name="action" value="invite">Пригласить по SMS</button></form></section>{% endif %}</div><script src="/static/phone.js?v={{ASSET_VERSION}}"></script>{% endblock %}

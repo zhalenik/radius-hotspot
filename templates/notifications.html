@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block content %}
+<div class="headline"><h1>Уведомления</h1>{% if net %}<div class="picker"><select data-switch aria-label="Сеть">{% for n in networks %}<option value="/desk/notifications/{{n.key}}/" {% if n.pk == net.pk %}selected{% endif %}>{{n.label}}</option>{% endfor %}</select></div>{% endif %}</div>
+{% if net %}{% include 'noticetabs.html' %}<section class="panel midsize"><form class="stack" method="post">{% csrf_token %}<h2>События сети</h2><label>Почта администратора<input type="email" name="email" value="{{site.notify_email|default:user.email}}" maxlength="254"></label>
+{% for value,title in events %}{% if net.mode == 'hotspot' or value == 'online' or value == 'offline' %}<label class="event"><input type="checkbox" name="event" value="{{value}}" {% if value in net.events %}checked{% endif %}> {{title}}</label>{% endif %}{% endfor %}
+{% if net.mode == 'hotspot' %}<p>Порог частых подключений меняется в <a href="/desk/guard/{{site.key}}/">настройках сторожа</a>.</p>{% endif %}
+<button>Сохранить уведомления</button></form></section>{% else %}<a href="/desk/networks/">Создайте сеть для настройки уведомлений →</a>{% endif %}{% endblock %}

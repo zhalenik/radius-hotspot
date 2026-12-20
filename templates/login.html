@@ -1,7 +1,9 @@
 {% extends "base.html" %}{% block content %}
-<section class="panel narrow"><small>КАБИНЕТ ВЛАДЕЛЬЦА</small><h1>Вход в Эфир</h1>
-<form method="post" class="stack">{% csrf_token %}{% if form.errors %}<p role="alert">Проверьте логин и пароль.</p>{% endif %}
-<label>Телефон в формате +7 или логин<input name="username" required autocomplete="username"></label>
-<label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
-
-<button>Войти →</button><a href="/register/">Подключить первую точку</a></form></section>{% endblock %}
+<script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script>
+<section class="panel narrow auth"><small>Кабинет компании</small><h1>{% if pending %}Код из SMS{% else %}Вход в Эфир{% endif %}</h1>
+<form method="post" class="stack">{% csrf_token %}{% if pending %}
+<p>Отправили шесть цифр на номер, который заканчивается на {{pending.0|slice:"-4:"}}. Код действует пять минут.</p>
+<input name="otp" aria-label="Код из SMS" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required autofocus>
+<button>Войти</button><button name="reset" value="1" formnovalidate class="light">Изменить номер или запросить код</button>
+{% else %}<label>Номер телефона<input type="tel" name="phone" inputmode="tel" required autocomplete="tel" placeholder="+7"></label><button>Получить код по SMS →</button>
+<a href="/register/">Зарегистрироваться</a>{% endif %}</form></section>{% endblock %}

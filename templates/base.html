@@ -1,14 +1,18 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эфир · Управление Wi-Fi</title><link rel="stylesheet" href="/static/desk.css?v={{ASSET_VERSION}}"><link rel="stylesheet" href="/static/console.css?v={{ASSET_VERSION}}"><script src="/static/console.js?v={{ASSET_VERSION}}" defer></script></head>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эфир · Управление Wi-Fi</title><link rel="stylesheet" href="/static/desk.css?v={{ASSET_VERSION}}"><link rel="stylesheet" href="/static/console.css?v={{ASSET_VERSION}}"><script src="/static/console.js?v={{ASSET_VERSION}}" defer></script><link rel="stylesheet" href="/static/business.css?v={{ASSET_VERSION}}"></head>
 <body {% if user.is_authenticated %}class="console"{% endif %}><header class="rail"><a class="word" href="/desk/"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="#c6f47b"/><path d="M7 15q11-10 22 0 M11 20q7-7 14 0 M15 25q3-3 6 0" fill="none" stroke="#10362f" stroke-width="3.2" stroke-linecap="round"/></svg>Эфир</a>
-{% if user.is_authenticated %}<button class="menu" type="button" aria-expanded="false">Меню ☰</button><nav>
-<a href="/desk/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v10H3z M14 3h7v5h-7z M3 17h7v4H3z M14 12h7v9h-7z"/></svg>Обзор</a>
-<a href="/desk/clients/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2a6 6 0 0 1 12 0v2 M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M17 4q6 4 0 7 M18 14q4 1 4 6"/></svg>Клиенты</a>
+{% if user.is_authenticated %}<button class="menu" type="button" aria-expanded="false">Меню ☰</button><nav><a href="/desk/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v10H3z M14 3h7v5h-7z M3 17h7v4H3z M14 12h7v9h-7z"/></svg>Обзор</a>
 <a href="/desk/sessions/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9Q6 3 3 8M3 3v5h5 M12 7v5l4 2"/></svg>Сессии</a>
-<small>Гостевой доступ</small><a href="/desk/point/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4 M14 20h7"/></svg>Конструктор</a>
-<a href="/desk/schedule/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4 M7 14h2 M12 14h2 M16 14h1 M7 17h2"/></svg>Расписание</a>
-<a href="/desk/verification/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11v9H4V4h11 M8 11l4 4L22 4"/></svg>Подтверждение</a>
-<a href="/desk/integrations/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6M15 3v6M5 9h14v2a7 7 0 0 1-14 0zM12 18v4"/></svg>Интеграции</a>
-<a href="/desk/guard/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M9 12l2 2 4-5"/></svg>Сторож</a>
-{% if user.is_superuser %}<small>Сервис</small><a href="/system/">Системная панель ↗</a><a href="/system/hotspot/serviceconfig/1/change/">GateBot и SMTP ↗</a>{% endif %}</nav>
-<form action="/logout/" method="post">{% csrf_token %}<span>{{user.first_name|default:"Администратор"}}</span><button>Выйти ↗</button></form>{% else %}<a href="/login/">Войти ↗</a>{% endif %}</header>
-<main>{% for m in messages %}<p role="status">{{m}}</p>{% endfor %}{% block content %}{% endblock %}</main></body></html>
+<a href="/desk/clients/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2a6 6 0 0 1 12 0v2 M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M17 4q6 4 0 7 M18 14q4 1 4 6"/></svg>Клиенты</a>
+<a href="/desk/networks/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-7 14 0M8 16q4-4 8 0M11 20h2"/></svg>Сети</a>
+<a href="/desk/devices/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h18v7H3z M6 13V5 M18 13V5 M6 16h1 M10 16h1 M18 16h1"/></svg>Точки</a>
+<a href="/desk/notifications/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-2-4V9a7 7 0 0 0-14 0v5z M10 21h4"/></svg>Уведомления</a>
+<a href="/desk/billing/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2z M2 10h20 M6 15h4"/></svg>Тарификация</a>
+{% if user.is_superuser %}<small>Сервис</small><a href="/desk/factory/">Создать точку</a><a href="/system/">Системная панель ↗</a>{% endif %}</nav>{% endif %}</header>
+<main>{% if user.is_authenticated %}<div class="accountbar"><span>{{request.company.title|default:'Все компании'}}</span>
+<details class="account"><summary><i>{{user.first_name|default:"А"|slice:":1"|upper}}</i>{{user.first_name|default:"Профиль"|truncatechars:23}} <b>⌄</b></summary>
+<div class="accountbox"><a href="/desk/profile/">Профиль и команда</a>
+{% if user.companies.count > 1 or user.is_superuser %}<form action="/desk/profile/" method="post">{% csrf_token %}<input type="hidden" name="action" value="switch"><small>Кабинет</small>
+{% for c in user.companies.all %}<button name="company" value="{{c.pk}}">{{c.title}}</button>{% endfor %}
+{% if user.is_superuser %}<button name="company" value="all">Все компании</button>{% endif %}</form>{% endif %}
+<form action="/logout/" method="post">{% csrf_token %}<button>Выйти ↗</button></form></div></details></div>{% endif %}
+{% for m in messages %}<p role="status">{{m}}</p>{% endfor %}{% block content %}{% endblock %}</main></body></html>

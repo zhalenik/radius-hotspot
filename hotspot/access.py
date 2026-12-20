@@ -40,7 +40,7 @@ def issue(customer,device,ip,method,binding=None,accepted_at=None):
     raw=None
     if not binding:
         raw=secrets.token_urlsafe(32)
-        Binding.objects.filter(customer=customer,mac=device,revoked=False).update(revoked=True)
+        Binding.objects.filter(customer__site=customer.site,mac=device,revoked=False).update(revoked=True)
         binding=Binding.objects.create(customer=customer,mac=device,digest=digest('browser',raw),
             until=now+timedelta(days=0 if method=='lookup' else customer.site.remember))
     customer.last=now
@@ -51,7 +51,7 @@ def issue(customer,device,ip,method,binding=None,accepted_at=None):
 def ticket_secret(token):
     return digest('radius-ticket',token)[:40]
 
-def request_code(number,scope,remote,site=None):
+def request_code(number,scope,remote,site=None,custom=None):
     from .channels import reserve,post,credential,selected,template
     kind=site.delivery if site else 'sms'
     if site and not site.messages_enabled:raise ValueError('Подтверждение сообщением выключено.')
@@ -59,6 +59,8 @@ def request_code(number,scope,remote,site=None):
     token=service_token()
     path='codes/sms'
     body={'phone':number,'template':'Код регистрации в Эфире — {code}. Действует 5 минут.'}
+    if scope=='login':body['template']='Код входа в Эфир — {code}. Никому не сообщайте код.'
+    if custom:body['template']=custom
     if site:
         body['template']=template(site.message_template,site.label)
     if kind=='service':
@@ -69,17 +71,28 @@ def request_code(number,scope,remote,site=None):
         body['template']=site.message_template
     elif not cfg.SMS or not token:raise ValueError('Отправка SMS выключена.')
     ch=reserve(kind,number,scope,remote,site)
-    r=post(path,body,token)
+    reservation=None
+    if kind=='sms' and site and site.network_id:
+        from .billing import reserve_sms
+        reservation=reserve_sms(site.network.company_id,ch.key,site)
     try:
+        r=post(path,body,token)
         otp=r.json() if r.status_code==200 else None
         if not isinstance(otp,str) or not re.fullmatch('[0-9]{6}',otp):raise ValueError()
     except ValueError:
+        if reservation:
+            from .billing import refund
+            refund(reservation)
         raise ValueError('Не удалось подтвердить отправку сообщения. Повторите позже.') from None
     with transaction.atomic():
         ch.proof=digest('otp',ch.key,otp)
         ch.save(update_fields=['proof'])
-        if site and kind=='sms':
+        if site and kind=='sms' and not reservation:
             Charge.objects.create(site=site,kind='SMS',amount=site.plan.sms if site.plan else 0,reference=ch.key)
+    if reservation and site.network.company.plan.sms_limit:
+        from .billing import usage
+        from .operations import queue_event
+        if usage(site.network.company)['sms']>=site.network.company.plan.sms_limit:queue_event(site,'limit')
     return ch.key
 
 @transaction.atomic
@@ -93,11 +106,51 @@ def confirm(key,scope,number,otp):
     ch.save()
     return ok
 
+def device_name(value):
+    return bool(re.fullmatch(r'(?i)[a-f0-9]{2}([:-][a-f0-9]{2}){5}',value))
+
+def verified_binding(b):
+    if Grant.objects.filter(binding=b,method__in=['call','sms','service'],used__isnull=False).exists():return True
+    return Visit.objects.filter(site=b.customer.site,customer=b.customer,mac=b.mac,start__gte=b.created-timedelta(seconds=5),method__in=['sms','call','service']).exists()
+
+def restore_device(site,d,ttl,now):
+    from .channels import vault
+    # The per-router password is submitted only by the authenticated NAS in the tunnel.
+    if not site.tunnel or not site.mac_secret or d.get('source')!=site.tunnel or site.only_clients:return 0
+    if not hmac.compare_digest(vault().decrypt(bytes(site.mac_secret)),d.get('pass','').encode()):return 0
+    device=mac(d['mac'])
+    if mac(d['user'])!=device:return 0
+    sid=d.get('sid','')
+    if len(sid)>128:return 0
+    ip=ip_for(site,d['ip']) if d.get('ip') else None
+    b=Binding.objects.select_for_update().filter(customer__site=site,mac=device).order_by('-created','-pk').first()
+    if not b or b.revoked or b.customer.pilot or b.customer.blocked or not b.customer.document_id or b.customer.document!=current_policy():return 0
+    prior=verified_binding(b)
+    fresh=Challenge.objects.filter(ticket__binding=b,kind='call',received__gt=now-timedelta(minutes=4),used=False).first()
+    if not fresh and (not prior or not recent(b)):return 0
+    if sid and Grant.objects.filter(binding=b,method='device',router_sid=sid,used__gte=now-timedelta(seconds=12)).exists():return ttl
+    if not ip:
+        ip=Visit.objects.filter(site=site,mac=device,customer=b.customer).order_by('-start').values_list('ip',flat=True).first()
+        if not ip and fresh:ip=fresh.ticket.ip
+        if not ip:return 0
+    if fresh:
+        g=fresh.ticket
+        if g.used:return 0
+        g.ip=ip
+        fresh.used=True
+        fresh.save(update_fields=['used'])
+    else:g,_=issue(b.customer,device,ip,'device',b)
+    g.used=now
+    g.router_sid=sid or '-'
+    g.save(update_fields=['used','router_sid','ip'])
+    return ttl
+
 @transaction.atomic
 def authorize(site,d):
     now=timezone.now()
     ttl=site.lifetime(now)
-    if ttl<1:return 0
+    if ttl<1 or site.role!='gateway' or (site.network_id and site.network.mode!='hotspot'):return 0
+    if device_name(d['user']):return restore_device(site,d,ttl,now)
     g=Grant.objects.select_for_update().select_related('binding__customer').filter(
         token=d['user'],expires__gt=now,binding__customer__site=site,binding__revoked=False,binding__mac=mac(d['mac'])).first()
     if not g or (d.get('ip') and d['ip']!=g.ip):return 0
@@ -119,7 +172,16 @@ def accounting(site,d):
     kind=d['status']
     if kind not in ('Start','Stop','Interim-Update','Alive'):return
     if not d.get('sid') or len(d['sid'])>128:return
-    g=Grant.objects.select_for_update().filter(token=d['user'],binding__customer__site=site,used__isnull=False).first()
+    if device_name(d['user']):
+        device=mac(d['user'])
+        previous=Visit.objects.filter(site=site,mac=device,sid=d['sid']).first()
+        candidates=Grant.objects.select_for_update().filter(binding__customer__site=site,binding__mac=device,used__isnull=False).exclude(router_sid='')
+        g=candidates.filter(token=previous.token).first() if previous else candidates.filter(router_sid__in=[d['sid'],'-'],used__gte=timezone.now()-timedelta(minutes=3)).order_by('-used').first()
+        if g and g.router_sid=='-':
+            g.router_sid=d['sid']
+            g.save(update_fields=['router_sid'])
+    else:
+        g=Grant.objects.select_for_update().filter(token=d['user'],binding__customer__site=site,used__isnull=False).first()
     if not g:return
     dev=g.binding
     if d.get('mac') and dev.mac!=mac(d['mac']):return
@@ -168,6 +230,6 @@ def cleanup(now=None):
     if policy.sessions:Visit.objects.filter(end__lt=age(policy.sessions)).delete()
     Task.objects.filter(completed__lt=age(7)).delete()
     Challenge.objects.filter(kind='call',expires__lt=now-timedelta(minutes=5)).exclude(payload=None).update(payload=None)
-    Grant.objects.filter(expires__lt=age(1)).exclude(token__in=Visit.objects.filter(end=None).values('token')).delete()
+    Grant.objects.filter(expires__lt=age(1)).exclude(binding__revoked=False,binding__until__gt=now,method__in=['call','sms','service'],used__isnull=False).exclude(token__in=Visit.objects.filter(end=None).values('token')).delete()
     Binding.objects.filter(Q(until__lt=age(policy.bindings))|Q(revoked=True,created__lt=age(policy.bindings))).exclude(grant__isnull=False).delete()
     Customer.objects.filter(last__lt=age(policy.clients),pilot=False,blocked=False,binding__isnull=True).delete()

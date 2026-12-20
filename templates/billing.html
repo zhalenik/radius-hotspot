@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load money %}{% block content %}
+<div class="headline"><h1>Тарификация</h1><a href="/terms/?section=offer" target="_blank">Публичная оферта ↗</a></div>
+<div class="subnav"><a href="#subscription">Подписка</a><a href="#plans">Тарифы</a><a href="#payments">Оплата</a><a href="#history">Детализация</a></div>
+<div class="cards" id="subscription"><section class="panel stack"><div class="headline"><h2>{{plan.title|default:'Нет тарифа'}}</h2><span class="badge">{% if plan.archived %}Архивный{% elif active %}Активен{% else %}Не активен{% endif %}</span></div>
+{% if plan %}<strong class="price">{{plan.monthly|rub}} / мес.</strong><p>{{plan.conditions}}</p>
+<div class="lineitem">Гостевые сети <b>{{hotspots}} / {{plan.hotspots}}</b></div>
+<div class="lineitem">Защищённые сети <b>{{protected}} / {{plan.protected}}</b></div>
+<div class="lineitem">Точки <b>{{points}} / {{plan.point_limit}}</b></div>
+<div class="lineitem">Проводной Mesh <b>{{plan.mesh|yesno:"Включён,Недоступен"}}</b></div>
+<div class="lineitem">SMS по {{plan.sms|rub}} <b>{{sms}} / {{plan.sms_limit|default:"∞"}}</b></div>
+{% if plan.sms_limit %}<small>Осталось {{sms_left}} SMS</small>{% endif %}
+<p>{% if org.until %}Оплачено по {{org.until|date:"d.m.Y"}}.{% endif %} {% if due %}Следующее списание {{due|date:"d.m.Y"}} · {{plan.monthly|rub}}{% else %}Списаний не запланировано.{% endif %}</p>
+{% if plan.archived %}<p>Продление недоступно. После окончания периода выберите новый тариф.</p>{% else %}<form class="stack" method="post">{% csrf_token %}{% if org.renew %}<button class="light" name="action" value="stop">Отключить автопродление</button>{% else %}{% include 'offer.html' %}<button name="action" value="renew">Подключить автопродление</button>{% endif %}</form>{% endif %}{% endif %}</section>
+<div><section class="panel stack" id="payments"><h2>Баланс компании</h2><strong class="price">{{org.balance|rub}}</strong>
+<p>За период с {{period|date:'d.m.Y'}} списано {{total|rub}}</p>
+<form class="stack" method="post">{% csrf_token %}<label>Сумма пополнения, ₽<input name="amount" type="number" min="1" max="1000000" required></label><button name="action" value="invoice">Запросить пополнение</button></form>
+<p>Оплата согласуется с администратором сервиса. Баланс изменится после подтверждения платежа.</p>
+{% for i in invoices %}<div class="event">№ {{i.pk}} · {{i.amount|rub}} · {% if i.paid %}Зачислено{% else %}Ожидает оплаты{% endif %}</div>{% endfor %}</section></div></div>
+<h2 id="plans">Доступные тарифы</h2><div class="cards">{% for p in plans %}<section class="panel stack"><h2>{{p.title}}</h2><strong class="price">{{p.monthly|rub}} / мес.</strong><p>{{p.conditions}}</p>
+<p>Гостевых сетей {{p.hotspots}} · Защищённых {{p.protected}} · Точек {{p.point_limit}} · Mesh {{p.mesh|yesno:"есть,нет"}}</p>
+<p>SMS {{p.sms|rub}} · Лимит {{p.sms_limit|default:"без ограничения"}}</p>
+<form class="stack" method="post">{% csrf_token %}<input type="hidden" name="plan" value="{{p.pk}}">{% include 'offer.html' %}<small>При переходе спишется {{p.monthly|rub}}. Новый период начнётся сегодня, остаток предыдущего не переносится.</small><button name="action" value="choose">Подключить с автопродлением</button></form></section>{% empty %}<p>Других доступных тарифов пока нет.</p>{% endfor %}</div>
+<h2 id="history">Детализация</h2><div class="sheet"><table><tr><th>Дата</th><th>Операция</th><th>Точка</th><th>Списано</th></tr>{% for e in history %}<tr><td>{{e.when|date:"d.m.Y H:i"}}</td><td>{{e.kind}}</td><td>{{e.site.label|default:"Компания"}}</td><td>{{e.amount|rub}}</td></tr>{% empty %}<tr><td>Списаний пока нет</td></tr>{% endfor %}</table></div>{% endblock %}

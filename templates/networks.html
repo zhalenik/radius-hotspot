@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block content %}
+{% if not net %}<div class="headline"><h1>Сети</h1>{% if request.company %}<button data-open="newnet">＋ Создать сеть</button>{% endif %}</div>
+<div class="cards">{% for n in networks %}<a class="panel tile" href="/desk/networks/{{n.key}}/"><div class="headline"><span class="badge">{{n.get_mode_display}}</span><b>↗</b></div><h2>{{n.label}}</h2><p>SSID · {{n.ssid}}</p><small>{{n.company.title}} · Точек {{n.devices.count}}</small></a>{% empty %}<section class="panel"><h2>Добавьте сеть</h2><p>Создайте гостевую сеть с порталом или обычную сеть с паролем, затем добавьте роутер.</p></section>{% endfor %}</div>
+<dialog id="newnet"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Новая сеть</h2><form class="stack" method="post">{% csrf_token %}
+<label>Название в кабинете<input name="label" required maxlength="80"></label><label>Имя Wi-Fi · SSID<input name="ssid" required maxlength="32"></label>
+<label>Тип сети<select name="mode"><option value="hotspot">Гостевая с авторизацией</option><option value="private">Защищённая паролем</option></select></label>
+<label id="wifi-pass" hidden>Пароль Wi-Fi<input name="passphrase" type="password" minlength="8" maxlength="63" autocomplete="new-password"></label>
+<button>Создать сеть</button></form></dialog>
+{% else %}<a href="/desk/networks/" class="crumb">← Сети</a><div class="headline"><h1>{{net.label}}</h1><span class="badge">{{net.get_mode_display}}</span></div>
+{% include 'nettabs.html' %}<div class="cards"><section class="panel stack"><h2>Параметры сети</h2>
+<form method="post" class="stack">{% csrf_token %}<label>Название в кабинете<input name="label" value="{{net.label}}" required maxlength="80"></label><label>Имя Wi-Fi · SSID<input name="ssid" required maxlength="32" value="{{net.ssid}}"></label>
+{% if net.mode == 'private' %}<label>Новый пароль Wi-Fi<input type="password" name="passphrase" autocomplete="new-password" minlength="8" maxlength="63" placeholder="Оставьте пустым для сохранения"></label>{% endif %}
+<p>При смене параметров Wi-Fi подключённые устройства потеряют связь. Изменения распространяются на все точки сети.</p><button>Сохранить</button></form></section>
+<section class="panel stack"><h2>Точки в сети</h2>{% for s in net.devices %}<a href="/desk/devices/{{s.key}}/" class="event headline"><b>{{s.label}} ↗</b><small>{{s.get_role_display}} · {% if s.online %}В сети{% else %}Нет связи{% endif %}</small></a>{% empty %}<p>Подключите основную точку. Можно привязать готовый роутер или получить конфигурацию для своего.</p>{% endfor %}
+{% if request.company %}<div class="tools"><button data-open="scan">Привязать</button><button class="light" data-open="own">Свой роутер</button></div>{% endif %}
+{% if not site.virtual %}<p>Дополнительная точка будет проводной AP. Перед подключением настройте VLAN 184 на шлюзе и коммутаторе.</p>{% endif %}</section></div>
+<dialog id="scan"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Привязать точку</h2>
+<p>Наведите камеру на QR-код наклейки. Точка автоматически добавится в сеть «{{net.label}}».</p>
+<video muted playsinline autoplay></video><p role="status" id="scanstatus"></p><label>Фото наклейки<input id="picture" type="file" accept="image/*"></label>
+<form method="post" id="binding" class="stack">{% csrf_token %}<input type="hidden" name="action" value="claim"><label>Или введите код<input name="code" required autocomplete="off"></label><button>Привязать по коду</button></form></dialog>
+<dialog id="own"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Свой MikroTik</h2>
+<form method="post" class="stack">{% csrf_token %}<p>RouterOS 7.16+ · wireless · {% if site.virtual %}основная точка{% else %}проводная AP с VLAN 184{% endif %}</p>
+<label>Метка точки<input name="label" required maxlength="80" placeholder="Например, первый этаж"></label><label>Интернет и управление<select name="uplink"><option>ether1</option><option>ether2</option><option>ether3</option><option>ether4</option></select></label>
+<label>Радиомодуль<select name="radio"><option>wlan1</option><option>wlan2</option></select></label><p>Проверьте, что на выбранном WAN уже есть DHCP-клиент, а порт выведен из LAN-моста. Настройка выполняется по кабелю из LAN.</p><button name="action" value="own">Привязать и подготовить файлы</button></form></dialog>
+<script src="/static/vendor/jsQR.js" defer></script>{% endif %}
+<script src="/static/scan.js?v={{ASSET_VERSION}}" defer></script>{% endblock %}

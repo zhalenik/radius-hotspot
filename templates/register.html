@@ -1,12 +1,11 @@
 {% extends "base.html" %}{% block content %}
-<script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script><section class="panel narrow"><small>ДЛЯ ВЛАДЕЛЬЦЕВ</small><h1>Регистрация</h1>
+<script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script><section class="panel narrow"><small>Кабинет компании</small><h1>Регистрация</h1>
 {% if not ready %}<p>Регистрация пока закрыта. Администратор настраивает проверку SmartCaptcha и SMS.</p>{% endif %}
 <form method="post" class="stack">{% csrf_token %}
 {% if pending %}<label>Код из SMS<input name="otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required></label>
-<label>Создайте пароль<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
 <button>Открыть кабинет</button><button name="reset" value="1" formnovalidate class="light">Начать заново</button>
 {% else %}<fieldset class="stack" {% if not ready %}disabled{% endif %}>
-<label>Имя<input name="name" maxlength="100" required></label><label>Ваш телефон<input type="tel" placeholder="+7" name="phone" required></label>
+<label>Ваш телефон<input type="tel" placeholder="+7" name="phone" required></label>
 {% include "agreement.html" with owner=True %}
 {% if ready %}<script async defer src="https://smartcaptcha.cloud.yandex.ru/captcha.js"></script><div class="smart-captcha" data-hl="ru" data-sitekey="{{key}}"></div>{% endif %}
-<button>Получить SMS →</button></fieldset>{% endif %}</form></section>{% endblock %}
+<button>Получить SMS →</button></fieldset>{% endif %}</form><p><a href="/login/">Уже есть кабинет? Войти</a></p></section>{% endblock %}

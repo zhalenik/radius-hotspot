@@ -1,0 +1,2 @@
+{% if site.network_id %}<div class="subnav"><a href="/desk/networks/{{site.network.key}}/">Сеть и точки</a>
+{% if site.network.mode == 'hotspot' %}<a href="/desk/point/{{site.key}}/">Конструктор</a><a href="/desk/schedule/{{site.key}}/">Расписание</a><a href="/desk/guard/{{site.key}}/">Сторож</a>{% endif %}<a href="/desk/notifications/{{site.network.key}}/">Уведомления ↗</a></div>{% endif %}

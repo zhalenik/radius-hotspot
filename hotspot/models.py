@@ -13,6 +13,13 @@ class Plan(m.Model):
     monthly=m.PositiveIntegerField('Подписка, коп./месяц',default=0)
     sms=m.PositiveIntegerField('SMS, коп.',default=0)
     conditions=m.TextField('Условия',blank=True)
+    hotspots=m.PositiveIntegerField('Сетей с порталом',default=1)
+    protected=m.PositiveIntegerField('Защищённых сетей',default=2)
+    point_limit=m.PositiveIntegerField('Всего точек',default=5)
+    mesh=m.BooleanField('Проводные точки Mesh',default=True)
+    sms_limit=m.PositiveIntegerField('Пакет SMS за период (0 — без лимита)',default=0)
+    archived=m.BooleanField('Архивный',default=False)
+    promo=m.BooleanField('Промотариф',default=False)
     def __str__(self):return self.title
     class Meta:verbose_name_plural='Тарифы'
 
@@ -40,7 +47,61 @@ class Retention(m.Model):
     class Meta:verbose_name_plural='Сроки хранения и пилот'
     def __str__(self):return 'Общие параметры'
 
+class Company(m.Model):
+    title=m.CharField('Название компании',max_length=100)
+    owner=m.OneToOneField(User,on_delete=m.PROTECT,related_name='owned_business')
+    admins=m.ManyToManyField(User,related_name='companies')
+    plan=m.ForeignKey(Plan,on_delete=m.PROTECT,null=True,blank=True,verbose_name='Тариф')
+    until=m.DateField('Оплачено по',null=True,blank=True)
+    renew=m.BooleanField('Автопродление',default=False)
+    balance=m.PositiveBigIntegerField('Баланс, коп.',default=0)
+    period=m.DateField('Начало периода',default=timezone.localdate)
+    def __str__(self):return self.title
+    class Meta:verbose_name_plural='Компании'
+
+class Account(m.Model):
+    user=m.OneToOneField(User,on_delete=m.CASCADE,related_name='account')
+    mobile=m.CharField('Телефон',max_length=16,unique=True)
+    class Meta:verbose_name_plural='Номера администраторов'
+    def __str__(self):return str(self.user)
+
+class Invitation(m.Model):
+    company=m.ForeignKey(Company,on_delete=m.CASCADE)
+    inviter=m.ForeignKey(User,on_delete=m.PROTECT)
+    mobile=m.CharField(max_length=16)
+    expires=m.DateTimeField()
+    accepted=m.DateTimeField(null=True)
+    created=m.DateTimeField(default=timezone.now)
+
+class Network(m.Model):
+    company=m.ForeignKey(Company,on_delete=m.PROTECT,related_name='networks')
+    key=m.SlugField(unique=True,default=code)
+    label=m.CharField('Сеть',max_length=80)
+    ssid=m.CharField('SSID',max_length=32)
+    mode=m.CharField('Тип',max_length=10,choices=[('hotspot','Гостевая'),('private','Защищённая')],default='hotspot')
+    passphrase=m.BinaryField(null=True)
+    events=m.JSONField(default=list,blank=True)
+    @property
+    def profile(self):return self.points.filter(role='gateway').first()
+    @property
+    def devices(self):return self.points.filter(virtual=False)
+    def __str__(self):return self.label
+    class Meta:verbose_name_plural='Сети'
+
 class Site(m.Model):
+    network=m.ForeignKey(Network,null=True,blank=True,on_delete=m.PROTECT,related_name='points')
+    role=m.CharField(max_length=12,choices=[('gateway','Основная'),('ap','Проводная AP')],default='gateway')
+    virtual=m.BooleanField(default=False,editable=False)
+    material=m.BinaryField(null=True)
+    mac_secret=m.BinaryField(null=True)
+    setup_ready=m.BooleanField(default=False,editable=False)
+    applied=m.CharField(max_length=64,blank=True,editable=False)
+    uplink=m.CharField(max_length=18,default='ether1',editable=False)
+    radio_name=m.CharField(max_length=18,default='wlan1',editable=False)
+    @property
+    def profile(self):
+        return self.network.profile if self.network_id and self.role=='ap' else self
+
     key=m.SlugField('Идентификатор точки',unique=True,default=code)
     label=m.CharField('Точка',max_length=80)
     owner=m.ForeignKey(User,null=True,blank=True,on_delete=m.PROTECT,verbose_name='Владелец')
@@ -91,7 +152,14 @@ class Site(m.Model):
     def __str__(self):return self.label
     class Meta:verbose_name_plural='Точки'
     def lifetime(self,now=None):
-        if not self.active:return 0
+        if not self.active or self.virtual:return 0
+        if self.network_id:
+            from .billing import allowed
+            if not allowed(self.network.company):return 0
+            if self.role=='ap':
+                master=self.network.profile
+                return master.lifetime(now) if master and master.online else 0
+            if self.network.mode=='private':return self.duration*60
         now=now or timezone.now()
         if not self.hours:return self.duration*60
         local=now.astimezone(ZoneInfo(self.zone))
@@ -110,6 +178,7 @@ class Site(m.Model):
         return max(0,min(self.duration*60,int(close.timestamp()-now.timestamp())))
 
 class Integration(m.Model):
+    network=m.ForeignKey(Network,null=True,on_delete=m.CASCADE,related_name='integrations')
     site=m.ForeignKey(Site,on_delete=m.CASCADE,related_name='connections')
     provider=m.CharField(max_length=24,default='gatebot')
     branch=m.PositiveBigIntegerField(null=True,editable=False)
@@ -144,6 +213,7 @@ class Binding(m.Model):
     class Meta:verbose_name_plural='Привязки'
 
 class Grant(m.Model):
+    router_sid=m.CharField(max_length=128,blank=True,db_index=True)
     policy=m.ForeignKey(Policy,null=True,on_delete=m.PROTECT)
     accepted_at=m.DateTimeField(null=True)
     token=m.CharField(max_length=32,unique=True,default=code)
@@ -199,13 +269,22 @@ class Challenge(m.Model):
     attempts=m.PositiveSmallIntegerField(default=0)
     used=m.BooleanField(default=False)
 
+class Invoice(m.Model):
+    company=m.ForeignKey(Company,on_delete=m.PROTECT,verbose_name='Компания')
+    amount=m.PositiveBigIntegerField('К оплате, коп.')
+    created=m.DateTimeField(default=timezone.now)
+    paid=m.DateTimeField(null=True)
+    class Meta:verbose_name_plural='Заявки на пополнение'
+    def __str__(self):return f'№ {self.pk} · {self.company}'
+
 class Charge(m.Model):
-    site=m.ForeignKey(Site,on_delete=m.PROTECT)
+    company=m.ForeignKey(Company,null=True,on_delete=m.PROTECT)
+    site=m.ForeignKey(Site,on_delete=m.PROTECT,null=True)
     when=m.DateTimeField(default=timezone.now)
     kind=m.CharField(max_length=40)
     amount=m.PositiveIntegerField()
     reference=m.CharField(max_length=100,unique=True,default=code)
-    class Meta:verbose_name_plural='Начисления (демо)'
+    class Meta:verbose_name_plural='Операции'
 
 class Acceptance(m.Model):
     user=m.ForeignKey(User,on_delete=m.PROTECT)

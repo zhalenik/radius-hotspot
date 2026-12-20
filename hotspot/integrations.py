@@ -1,17 +1,13 @@
 import hashlib
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView
 from django.db import transaction
 from django.shortcuts import render,redirect,get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from .models import Integration
-from .reports import sites
+from .reports import profiles as sites
 from .channels import permissions,template,vault,call_token
-
-class OwnerLogin(LoginView):
-    template_name='login.html'
 
 def as_number(value):
     if not value.isascii() or not value.isdigit() or not 1<=len(value)<=18 or int(value)<1:
@@ -29,7 +25,7 @@ def save(user,point,p):
         site=get_object_or_404(sites(user).select_for_update(),pk=point.pk)
         if action=='connect':
             link,_=Integration.objects.update_or_create(site=site,fingerprint=hashlib.sha256(token.encode()).hexdigest(),provider='gatebot',
-                defaults=dict(credential=vault().encrypt(token.encode()),allows_lookup=lookup,allows_delivery=delivery,title=title))
+                defaults=dict(network=site.network,credential=vault().encrypt(token.encode()),allows_lookup=lookup,allows_delivery=delivery,title=title))
             if not site.integration_id:site.integration=link
             if site.integration_id==link.pk:
                 if not lookup and site.only_clients:raise ValueError('Сначала отключите ограничение для клиентов.')

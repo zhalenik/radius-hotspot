@@ -10,42 +10,83 @@ from .channels import vault
 from .access import ticket_secret
 
 def configured(site):
+    if site.material and site.setup_ready and site.active and site.tunnel:
+        ip=ipaddress.ip_address(site.tunnel)
+        return ip in ipaddress.ip_network('10.245.91.0/24') and 3<=ip.packed[-1]<=253
     return bool(site.tunnel and site.tunnel==os.getenv('ROUTER_ADDRESS') and site.nas==os.getenv('ROUTER_ID') and os.getenv('ROUTER_PASSWORD'))
 
 def connect(site,timeout=5):
     import librouteros
     if not configured(site):raise ValueError('Не настроено управление точкой.')
+    if site.material:
+        from .provision import material
+        return librouteros.connect(site.tunnel,'efir-control',material(site)['control'],timeout=timeout,encoding='UTF-8')
     return librouteros.connect(site.tunnel,os.environ['ROUTER_USER'],os.environ['ROUTER_PASSWORD'],timeout=timeout,encoding='UTF-8')
 
 def rows(api,path,columns,**filters):
     return list(api.rawCmd(path+'/print','=.proplist='+columns,*['?'+k+'='+str(v) for k,v in filters.items()]))
 
-def radio(api):
-    row=rows(api,'/interface/wireless','.id,ssid,disabled,name',name='wlan1')
-    if len(row)!=1 or row[0].get('disabled',True):return None
+def radio(api,site=None,disabled=False):
+    row=rows(api,'/interface/wireless','.id,ssid,disabled,name',name=site.radio_name if site else 'wlan1')
+    if len(row)!=1 or not disabled and row[0].get('disabled',True):return None
     return row[0]
+
+def signature(site):
+    from .access import digest
+    net=site.network
+    return digest('radio',net.ssid,net.mode,bytes(net.passphrase or b'').hex(),net.pk)
+
+def sync_wifi(site,api):
+    if not site.network_id:return
+    net=site.network
+    wifi=radio(api,site,True)
+    if not wifi:raise ValueError('Не найден радиомодуль.')
+    desired=validate_ssid(net.ssid)
+    args={'.id':wifi['.id'],'ssid':desired,'disabled':'no'}
+    if net.mode=='private':
+        value=vault().decrypt(bytes(net.passphrase)).decode()
+        path='/interface/wireless/security-profiles'
+        profiles=rows(api,path,'.id,name',name='efir-private')
+        if profiles:list(api(path+'/set',**{'.id':profiles[0]['.id'],'wpa2-pre-shared-key':value}))
+        else:list(api(path+'/add',**{'name':'efir-private','mode':'dynamic-keys','authentication-types':'wpa2-psk','wpa2-pre-shared-key':value}))
+        args['security-profile']='efir-private'
+    elif site.material:args['security-profile']='efir-open'
+    if wifi['ssid']!=desired or wifi.get('disabled') or net.mode=='private':list(api('/interface/wireless/set',**args))
+    if radio(api,site)['ssid']!=desired:raise ValueError()
+    Site.objects.filter(pk=site.pk).update(wifi_name=desired,applied=signature(site))
+
+def queue_event(site,event):
+    if site.network_id and event in site.network.events and site.network.profile.notify_email:
+        if not Task.objects.filter(site=site,action='notice',value=event,created__gt=timezone.now()-timedelta(minutes=15)).exists():
+            Task.objects.create(site=site,action='notice',value=event)
 
 def check(site):
     state=dict(reachable=False,internet=False,wifi_ready=False)
     try:
         with closing(connect(site)) as api:
-            wifi=radio(api)
-            hs=rows(api,'/ip/hotspot','interface,disabled,invalid,name',interface='wlan1',name='efir')
-            state.update(reachable=True,wifi_ready=bool(wifi and any(not r.get('disabled') and not r.get('invalid') for r in hs)))
+            if site.network_id and site.applied!=signature(site):
+                try:sync_wifi(site,api)
+                except Exception:pass
+            wifi=radio(api,site)
+            hs=rows(api,'/ip/hotspot','interface,disabled,invalid,name',name='efir')
+            state.update(reachable=True,wifi_ready=bool(wifi and (site.role=='ap' or (site.network_id and site.network.mode=='private') or any(not r.get('disabled') and not r.get('invalid') for r in hs))))
             if wifi:state['wifi_name']=wifi['ssid']
             for addr in ('1.1.1.1','8.8.8.8'):
                 if any(r.get('received') for r in api('/ping',address=addr,count=1)):
                     state['internet']=True
                     break
-            if not site.lifetime():disconnect(api,site)
+            if site.role=='gateway' and not site.lifetime():disconnect(api,site)
     except Exception:pass
     Site.objects.filter(pk=site.pk).update(seen=timezone.now(),**state)
+    up=all(state[k] for k in ('reachable','internet','wifi_ready'))
+    if site.seen and up!=bool(site.reachable and site.internet and site.wifi_ready):queue_event(site,'online' if up else 'offline')
 
 def disconnect(api,site,customer_id=None):
     if customer_id is None and site.lifetime():return
     tokens=None
     if customer_id is not None:
-        tokens=set(Visit.objects.filter(site=site,customer_id=customer_id,end=None).values_list('token',flat=True))
+        active=Visit.objects.filter(site=site,customer_id=customer_id,end=None)
+        tokens=set(active.values_list('token',flat=True))|set(active.values_list('mac',flat=True))
     for row in rows(api,'/ip/hotspot/active','.id,user,server'):
         if row.get('server')=='efir' and (tokens is None or row.get('user') in tokens):
             list(api('/ip/hotspot/active/remove',**{'.id':row['.id']}))
@@ -58,6 +99,14 @@ def validate_ssid(value):
 def operation(task):
     site=task.site
     if task.action=='email':return notify(task)
+    if task.action=='notice':
+        from .fleet import EVENTS
+        if not site.network_id or task.value not in site.network.events:return 'Уведомления выключены'
+        dest=site.network.profile.notify_email
+        config=ServiceConfig.objects.get(pk=1)
+        with smtp(config) as connection:
+            if not EmailMessage('Эфир · '+EVENTS[task.value],site.network.label+' · '+site.label+' — '+EVENTS[task.value],config.sender,[dest],connection=connection).send():raise ValueError()
+        return 'Уведомление отправлено'
     if task.action=='login':
         ch=Challenge.objects.filter(key=task.value,received__isnull=False,used=False,ticket__expires__gt=timezone.now(),
             ticket__binding__customer__site=site,ticket__binding__customer__blocked=False,ticket__binding__revoked=False).first()
@@ -70,6 +119,9 @@ def operation(task):
             list(api('/ip/hotspot/active/login',**{'ip':g.ip,'mac-address':g.binding.mac,'user':g.token,'password':ticket_secret(g.token)}))
         return 'Запрос на вход передан'
     with closing(connect(site,15 if task.action=='speed' else 5)) as api:
+        if task.action=='sync':
+            sync_wifi(site,api)
+            return 'Настройки сети применены'
         if task.action=='kick':
             if task.value and Customer.objects.filter(pk=task.value,site=site,blocked=True).exists():
                 disconnect(api,site,int(task.value))
@@ -108,7 +160,7 @@ def guard_check(site,customer,at):
         customer.blocked=True
         Binding.objects.filter(customer=customer).update(revoked=True)
         Task.objects.create(site=site,action='kick',value=str(customer.pk))
-    elif site.guard=='email':
+    if site.guard=='email' or (site.network_id and 'guard' in site.network.events):
         Task.objects.create(site=site,action='email',value=str(customer.pk))
     customer.save(update_fields=['alerted_at','blocked'])
 
@@ -127,7 +179,7 @@ def smtp(config):
 
 def notify(task):
     site=task.site
-    if site.guard!='email' or not site.notify_email:return 'Уведомления выключены'
+    if not site.notify_email or (site.guard!='email' and not (site.network_id and 'guard' in site.network.events)):return 'Уведомления выключены'
     customer=Customer.objects.get(pk=task.value,site=site)
     n=Visit.objects.filter(site=site,customer=customer,start__gt=task.created-timedelta(days=7)).count()
     config=ServiceConfig.objects.get(pk=1)
@@ -148,8 +200,8 @@ def run_task(job):
         job.result=operation(job)
         job.success=True
     except Exception:
-        if job.action in ('email','login','kick') and job.attempts<4:
-            job.due=now+timedelta(seconds=(60 if job.action=='email' else 3)*job.attempts)
+        if job.action in ('email','notice','login','kick') and job.attempts<4:
+            job.due=now+timedelta(seconds=(60 if job.action in ('email','notice') else 3)*job.attempts)
             job.save(update_fields=['attempts','due'])
             return
         job.result='Не удалось выполнить. Проверьте подключение и настройки.'
@@ -169,7 +221,7 @@ def loop():
                 run_task(job)
             if time.monotonic()>=tick:
                 tick=time.monotonic()+60
-                for site in Site.objects.filter(tunnel__isnull=False):
+                for site in Site.objects.filter(tunnel__isnull=False,network__isnull=False).defer('image','logo','landing_html'):
                     if configured(site):check(site)
                 cleanup()
                 renewals()

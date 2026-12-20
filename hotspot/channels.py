@@ -88,6 +88,7 @@ def reserve(kind,number,scope,remote,site):
         own=window.filter(number_hash=nh)
         if kind in ('sms','service'):
             group=own.filter(kind__in=['sms','service'])
+            if scope in ('login','signup'):group=group.exclude(scope__startswith='invite:')
         else:group=own.filter(kind=kind)
         if (group.filter(created__gte=now-timedelta(seconds=12 if kind=='lookup' else 60)).exists()
             or group.count()>=10 or window.filter(source_hash=rh).count()>=35

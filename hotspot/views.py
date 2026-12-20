@@ -49,14 +49,16 @@ def art(request,key):
 
 def landing(request):
     if internal(request):
-        return redirect('http://'+Site.objects.get(nas=cfg.PILOT_NAS).gateway+'/login')
+        return redirect('http://'+get_object_or_404(Site,tunnel=request.headers.get('X-Efir-Peer'),role='gateway').gateway+'/login')
     return redirect('/desk/')
 
 @csrf_exempt
 @require_POST
 def arrive(request,key):
     site=get_object_or_404(Site,key=key)
-    if ((site.tunnel or cfg.PILOT_NAS==site.nas) and not internal(request)) or (internal(request) and cfg.PILOT_NAS!=site.nas):
+    source=request.headers.get('X-Efir-Peer')
+    trusted=internal(request) and (site.tunnel==source if source else cfg.PILOT_NAS==site.nas)
+    if site.virtual or site.role!='gateway' or (site.network_id and site.network.mode!='hotspot') or not trusted:
         return HttpResponseForbidden('Откройте страницу из сети точки.')
     try:
         device=mac(request.POST.get('mac',''))
@@ -92,6 +94,7 @@ def finish(request,customer,device,ip,method,binding=None):
     request.session.pop('pending',None)
     request.session.pop('entry',None)
     request.session['connected']=site.pk
+    request.session['connected_token']=ticket.token
     request.session['after_login']=True
     request.session.pop('challenge',None)
     response=render(request,'pass.html',{'url':'http://'+site.gateway+'/login#'+ticket.token+'.'+ticket_secret(ticket.token)})
@@ -106,6 +109,7 @@ def join(request):
         return render(request,'note.html',{'message':'Откройте уведомление о входе в сеть Wi-Fi ещё раз.'},status=400)
     pk,device,ip,*_=entry
     site=get_object_or_404(Site,pk=pk)
+    if request.headers.get('X-Efir-Peer') and request.headers['X-Efir-Peer']!=site.tunnel:return HttpResponseForbidden()
     scope=f'guest:{site.pk}:{device}:{ip}'
     policy=current_policy()
     pending=request.session.get('pending')
@@ -114,10 +118,29 @@ def join(request):
               schedule=schedule(site),calls=bool(call_token(site)),messages_on=site.messages_enabled)
     if info['closed']:return render(request,'join.html',info)
     if request.method=='GET' and not pending and not site.only_clients:
-        b=Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),mac=device,
+        b=Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),
             customer__site=site,revoked=False).first()
+        # A portal may open before the NAS gets its MAC response. The one-time ticket
+        # can only be used by the same MAC and address at the matching RADIUS peer.
+        if not b and site.tunnel and site.mac_secret and internal(request):
+            latest=Binding.objects.filter(customer__site=site,mac=device).order_by('-created','-pk').first()
+            if latest and recent(latest) and not latest.customer.pilot and not latest.customer.blocked and verified_binding(latest):
+                b=latest
         if b and recent(b) and (not b.customer.pilot or (pilot(site) and internal(request))) and b.customer.document==policy:
-            return finish(request,b.customer,device,ip,'return',b)
+            if b.mac!=device:
+                if not b.customer.pilot and not b.customer.blocked and internal(request) and site.tunnel:
+                    with transaction.atomic():
+                        locked=Binding.objects.select_for_update().get(pk=b.pk)
+                        if recent(locked) and locked.mac==b.mac and locked.digest==b.digest:
+                            Binding.objects.filter(customer__site=site,mac=device,revoked=False).update(revoked=True)
+                            raw=secrets.token_urlsafe(32)
+                            locked.mac=device
+                            locked.digest=digest('browser',raw)
+                            locked.save(update_fields=['mac','digest'])
+                            response=finish(request,b.customer,device,ip,'return',locked)
+                            response.set_cookie('hs_'+site.key,raw,max_age=max(1,int((locked.until-timezone.now()).total_seconds())),secure=True,httponly=True,samesite='Lax')
+                            return response
+            else:return finish(request,b.customer,device,ip,'return',b)
     def reset():
         if challenge and challenge[1]=='call':redial.cancel(challenge[0],scope)
         request.session.pop('pending',None)
@@ -212,7 +235,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 @xframe_options_sameorigin
 def ad_content(request):
     if request.GET.get('preview') and request.user.is_authenticated:
-        from .reports import sites
+        from .reports import profiles as sites
         site=get_object_or_404(sites(request.user),key=request.GET['preview'])
     else:
         site=get_object_or_404(Site,pk=request.session.get('connected'),landing_mode='html')
@@ -225,7 +248,7 @@ def ad_content(request):
 def welcome(request):
     site=Site.objects.filter(pk=request.session.get('connected')).first()
     if not site and internal(request):
-        site=Site.objects.filter(nas=cfg.PILOT_NAS).first()
+        site=Site.objects.filter(tunnel=request.headers.get('X-Efir-Peer'),role='gateway',virtual=False).first()
         if site:request.session['connected']=site.pk
     fresh=request.session.pop('after_login',False)
     if site and fresh and site.landing_mode=='url' and site.landing_url and not request.GET.get('stay'):
@@ -236,6 +259,8 @@ def welcome(request):
 def leave(request):
     site=get_object_or_404(Site,pk=request.session.get('connected'))
     Binding.objects.filter(digest=digest('browser',request.COOKIES.get('hs_'+site.key,'')),customer__site=site).update(revoked=True)
+    token=request.session.pop('connected_token',None)
+    if token:Binding.objects.filter(customer__site=site,grant__token=token,grant__used__isnull=False).update(revoked=True)
     request.session.pop('connected',None)
     request.session.pop('after_login',None)
     response=redirect('http://'+site.gateway+'/logout')

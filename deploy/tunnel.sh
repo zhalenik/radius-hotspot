@@ -18,5 +18,11 @@ rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p icmp --icmp-type echo-reque
 rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p udp -m multiport --dports 1812,1813 -j ACCEPT
 rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p tcp --dport 443 -j ACCEPT
 rule INPUT -i efir0 -s 10.245.91.2 -d 10.245.91.1 -p tcp --sport 8728 -m conntrack --ctstate ESTABLISHED -j ACCEPT
+for dst in 10.245.91.0/25 10.245.91.128/26 10.245.91.192/27 10.245.91.224/28 10.245.91.240/29 10.245.91.248/30 10.245.91.252/31; do
+  rule INPUT -i efir0 -s "$dst" -d 10.245.91.1 -p udp -m multiport --dports 1812,1813 -j ACCEPT
+  rule INPUT -i efir0 -s "$dst" -d 10.245.91.1 -p tcp --dport 443 -j ACCEPT
+  rule INPUT -i efir0 -s "$dst" -d 10.245.91.1 -p tcp --sport 8728 -m conntrack --ctstate ESTABLISHED -j ACCEPT
+done
 ip link set efir0 up
+if [ -f /run/tunnel/bridge.key ]; then exec python /app/deploy/peers.py; fi
 while :; do sleep 3600 & wait $!; done

@@ -1,0 +1,157 @@
+"""Per-device keys, signed-in downloads and an internal list of tunnel public keys."""
+import os,io,json,re,hmac,secrets,base64,zipfile,ipaddress
+from django.conf import settings
+from django.http import HttpResponseForbidden,JsonResponse
+from django.views.decorators.cache import never_cache
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from .models import Site
+from .channels import vault
+
+def generate():
+    key=X25519PrivateKey.generate()
+    return vault().encrypt(json.dumps(dict(private=base64.b64encode(key.private_bytes_raw()).decode(),
+        public=base64.b64encode(key.public_key().public_bytes_raw()).decode(),control=secrets.token_hex(18))).encode())
+
+def material(site):
+    return json.loads(vault().decrypt(bytes(site.material)))
+
+@never_cache
+def peers(request):
+    if request.get_host()!='web' or not settings.BRIDGE_KEY or not hmac.compare_digest(request.headers.get('X-Bridge',''),settings.BRIDGE_KEY):
+        return HttpResponseForbidden()
+    result={}
+    for s in Site.objects.filter(material__isnull=False,setup_ready=True,tunnel__isnull=False,active=True):
+        result[s.tunnel]=material(s)['public']
+    return JsonResponse(result)
+
+def q(value):
+    return '"'+''.join('\\%02X'%b for b in value.encode())+'"'
+
+def trunk():
+    return """# Existing Efir hotspot only. Connect a VLAN-aware switch or the wired AP to ether4.
+:if ([:len [/interface bridge find name=efir-lan]] > 0) do={ :error "Already configured" }
+:if ([:len [/ip hotspot find name=efir interface=wlan1]] != 1) do={ :error "Check the Efir gateway" }
+:if ([:len [/interface ethernet find name=ether4]] != 1) do={ :error "Missing ether4" }
+/interface wireless disable wlan1
+/interface bridge add name=efir-lan protocol-mode=rstp
+/interface vlan add name=efir-vlan interface=bridge vlan-id=184
+/interface bridge port add bridge=efir-lan interface=efir-vlan horizon=184
+/ip firewall filter set [find comment="efir inbound"] out-interface=efir-lan
+/ip firewall filter set [find comment="efir portal replies"] out-interface=efir-lan
+/ip firewall filter set [find comment="efir restrict"] in-interface=efir-lan
+/ip firewall filter set [find comment="efir guard"] in-interface=efir-lan
+/ip firewall filter set [find comment="efir dhcp"] in-interface=efir-lan
+/ip firewall nat set [find comment="efir tls"] in-interface=efir-lan
+/ip address set [find interface=wlan1] interface=efir-lan
+/ip dhcp-server set [find interface=wlan1] interface=efir-lan
+/ip hotspot set [find name=efir] interface=efir-lan
+/interface bridge port add bridge=efir-lan interface=wlan1
+/interface wireless enable wlan1
+"""
+
+def config(s):
+    k=material(s)
+    host=settings.PUBLIC_HOST
+    server=os.getenv('EFIR_WG_PUBLIC','')
+    seed=os.getenv('EFIR_RADIUS_SEED','')
+    if not seed or not server:raise ValueError('Администратор должен включить автоматическую настройку.')
+    addr=str(ipaddress.IPv4Address(s.tunnel))
+    if not re.fullmatch('10[.]245[.]91[.][0-9]+',addr) or not 3<=int(addr.split('.')[-1])<=253:raise ValueError('Не выделен адрес точки.')
+    rad=hmac.digest(seed.encode(),addr.encode(),'sha256').hex()
+    auth=vault().decrypt(bytes(s.mac_secret)).decode()
+    wan=s.uplink
+    wifi=s.radio_name
+    if not re.fullmatch('ether[1-9][0-9]?',wan) or not re.fullmatch('wlan[12]',wifi):raise ValueError('Проверьте интерфейсы.')
+    is_ap=s.role=='ap'
+    private=bool(s.network_id and s.network.mode=='private')
+    target=s.network.ssid if s.network_id else 'Efir-'+s.nas[-5:]
+    key=vault().decrypt(bytes(s.network.passphrase)).decode() if private else None
+    lines=[f"""# MikroTik RouterOS 7.16+ (wireless), factory default home router. Never import twice.
+:if ([:len [/interface find name=efir-wg]] > 0) do={{ :error "Already configured" }}
+:if ([:len [/interface wireless find name={wifi}]] != 1) do={{ :error "Wireless package required" }}
+:if ([:len [/ip dhcp-client find interface={wan}]] != 1) do={{ :error "Configure WAN DHCP on {wan} first" }}
+:if ([:len [/ip hotspot find]] > 0) do={{ :error "Use a clean router" }}
+:if ([:len [/interface bridge find name=bridge]] != 1) do={{ :error "Default LAN bridge required" }}
+/interface wireless disable {wifi}
+/interface bridge port remove [find interface={wifi}]
+/system identity set name={q(s.nas)}
+/interface wireguard add name=efir-wg mtu=1380 private-key="{k['private']}"
+/ip address add address={addr}/24 interface=efir-wg
+/interface wireguard peers add interface=efir-wg public-key="{server}" allowed-address=10.245.91.1/32 endpoint-address={host} endpoint-port=51821 persistent-keepalive=25s
+/user group add name=efir-control policy=read,write,test,api
+/user add group=efir-control name=efir-control address=10.245.91.1/32 password="{k['control']}"
+/ip firewall filter add chain=input in-interface=efir-wg action=drop place-before=0 comment="efir wg input"
+/ip firewall filter add chain=input action=accept in-interface=efir-wg src-address=10.245.91.1 dst-address={addr} protocol=tcp dst-port=8728 comment="efir API" place-before=0
+/ip firewall filter add chain=input in-interface=efir-wg connection-state=established,related action=accept place-before=0
+/ip firewall filter add chain=forward in-interface=efir-wg action=drop place-before=0 comment="efir wg forward"
+/ip service set api address=10.245.91.1/32 disabled=no
+/interface bridge add name=efir-lan protocol-mode=rstp
+/interface vlan add name=efir-vlan interface={wan if is_ap else 'bridge'} vlan-id=184
+/interface bridge port add bridge=efir-lan interface=efir-vlan horizon=184
+/interface bridge port add bridge=efir-lan interface={wifi}
+/ipv6 settings set disable-ipv6=yes
+/ip neighbor discovery-settings set discover-interface-list=LAN
+/tool mac-server set allowed-interface-list=LAN
+/tool mac-server mac-winbox set allowed-interface-list=LAN
+/ip firewall filter add chain=input in-interface=efir-lan action=drop place-before=0 comment="efir local guard"
+/interface wireless security-profiles add name=efir-open mode=none"""]
+    if private:lines.append(f'/interface wireless security-profiles add name=efir-private mode=dynamic-keys authentication-types=wpa2-psk unicast-ciphers=aes-ccm group-ciphers=aes-ccm wpa2-pre-shared-key={q(key)}')
+    if not is_ap:
+        lines.append(f"""/ip address add address=10.5.50.1/24 interface=efir-lan
+/ip pool add name=efir-pool ranges=10.5.50.10-10.5.50.240
+/ip dhcp-server network add address=10.5.50.0/24 gateway=10.5.50.1 dns-server=10.5.50.1
+/ip dhcp-server add name=efir-dhcp interface=efir-lan address-pool=efir-pool lease-time=2h disabled=no
+/ip dns set allow-remote-requests=yes
+/ip firewall filter disable [find action=fasttrack-connection]
+/ip firewall filter add chain=input in-interface=efir-lan protocol=udp dst-port=53,67 action=accept place-before=0
+/ip firewall filter add chain=input in-interface=efir-lan protocol=tcp dst-port=53 action=accept place-before=0
+/ip firewall filter add chain=forward out-interface=efir-lan connection-state=new action=drop place-before=0
+/ip firewall filter add chain=forward in-interface=efir-lan action=jump jump-target=efir-guest place-before=0
+/ip firewall filter add chain=efir-guest src-address=!10.5.50.0/24 action=drop
+/ip firewall nat add chain=srcnat out-interface={wan} src-address=10.5.50.0/24 action=masquerade""")
+        if not private:
+            lines.append(f"""/ip dns static add name={host} address=192.0.2.10 ttl=2m
+/ip firewall filter add chain=forward in-interface=efir-wg out-interface=efir-lan connection-state=established src-address=10.245.91.1 protocol=tcp src-port=443 action=accept place-before=0
+/ip firewall filter add chain=efir-guest dst-address=10.245.91.1 protocol=tcp dst-port=443 connection-nat-state=dstnat action=accept
+/ip firewall nat add chain=pre-hotspot in-interface=efir-lan dst-address=192.0.2.10 protocol=tcp dst-port=443 action=dst-nat to-addresses=10.245.91.1 to-ports=443
+/ip firewall nat add chain=srcnat out-interface=efir-wg src-address=10.5.50.0/24 action=masquerade
+/ip hotspot walled-garden ip add dst-address=10.245.91.1 protocol=tcp dst-port=443 action=accept
+/ip hotspot profile add name=efir hotspot-address=10.5.50.1 html-directory=efir login-by=http-pap,mac mac-auth-mode=mac-as-username mac-auth-password="{auth}" use-radius=yes radius-accounting=yes radius-interim-update=1m
+/ip hotspot add name=efir profile=efir address-pool=none interface=efir-lan disabled=no
+/radius add service=hotspot address=10.245.91.1 src-address={addr} secret="{rad}" require-message-auth=yes-for-request-resp timeout=3500ms comment=efir""")
+        for cidr in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','169.254.0.0/16'):
+            lines.append('/ip firewall filter add chain=efir-guest dst-address='+cidr+' action=drop')
+        lines.extend(['/ip firewall filter add chain=efir-guest out-interface='+wan+('' if private else ' hotspot=auth')+' action=accept','/ip firewall filter add chain=efir-guest action=drop'])
+    lines.append(f'/interface wireless set {wifi} mode=ap-bridge ssid={q(target)} security-profile={"efir-private" if private else "efir-open"} default-forwarding=no frequency=auto wps-mode=disabled disabled={"no" if s.network_id else "yes"}')
+    return '\r\n'.join(lines)+'\r\n'
+
+def package(s,mesh=False):
+    output=io.BytesIO()
+    with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
+        z.writestr('efir.rsc',trunk() if mesh else config(s))
+        if not mesh and s.role=='gateway' and (not s.network_id or s.network.mode=='hotspot'):
+            html=(settings.BASE_DIR/'deploy/login.html').read_text(encoding='utf-8').replace('__HOST__',settings.PUBLIC_HOST).replace('__SITE__',s.key)
+            z.writestr('efir/login.html',html)
+            redirect='<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=$(link-login)"><a href="$(link-login)">Wi-Fi</a>'
+            for name in ('redirect','rlogin','error','logout'):z.writestr('efir/'+name+'.html',redirect)
+            for name in ('alogin','status'):z.writestr('efir/'+name+'.html',redirect.replace('$(link-login)','https://'+settings.PUBLIC_HOST+'/welcome/'))
+        z.writestr('README.md',instructions(s,mesh))
+    return output.getvalue()
+
+def instructions(s,mesh):
+    text=f"""# Эфир · {s.label}
+Сохраните архив в закрытом месте. В файле могут быть ключи устройства.
+WinBox https://mikrotik.com/download/winbox
+RouterOS https://mikrotik.com/download
+Инструкция https://manual.mikrotik.com/docs/cli-reference/import/
+
+{('Только для ранее настроенного шлюза Эфира с wlan1. Выведите гостей из сети на время работ. Сохраните резервную копию. Подключите AP к ether4 шлюза через коммутатор. На bridge должен быть тегированный VLAN 184. Для управления AP нужен независимый DHCP на нетегированном канале.' if mesh else 'Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP-клиентом на ether1. Не импортируйте поверх действующей конфигурации. Войдите по кабелю из LAN в WinBox, смените заводской пароль и сохраните резервную копию. Проверьте выход в интернет, DNS и UDP 51821. Распакуйте архив. Если есть каталог efir, загрузите его целиком через Files в корень устройства. Если доступна постоянная память flash, разместите каталог в flash и измените html-directory на flash/efir в скрипте до импорта.')}
+Загрузите efir.rsc в Files. Откройте New Terminal.
+Проверка — /import file-name=efir.rsc verbose=yes dry-run
+Не публикуйте вывод проверки, он содержит секреты.
+Импорт при успешной проверке — /import file-name=efir.rsc
+Удалите файл efir.rsc с роутера после успешного импорта.
+{'Проводная AP получает управление по нетегированному DHCP на ether1. Гостевой VLAN 184 должен доходить до bridge основного шлюза. Адреса гостям выдаёт только главный шлюз. Не подключайте два кабеля к одному сегменту.' if s.role=='ap' else 'Порт для расширения сети использует VLAN 184. Не передавайте гостевой VLAN в недоверенные порты.'}
+Проверьте связь в https://{settings.PUBLIC_HOST}/desk/devices/ через две минуты. При ошибке восстановите сохранённую конфигурацию. Не импортируйте файл повторно.
+"""
+    return text if mesh else text.replace('ether1',s.uplink)

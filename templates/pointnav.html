@@ -1,2 +1,3 @@
-<div class="headline"><div><small>Управление точкой</small><h1>{{title}}</h1></div>
-{% if site %}<div class="picker"><select aria-label="Точка Wi-Fi" data-switch>{% for s in points %}<option value="/desk/{{section}}/{{s.key}}/" {% if s.pk == site.pk %}selected{% endif %}>{{s.label}}</option>{% endfor %}</select></div>{% endif %}</div>
+<div class="headline"><div><small>{% firstof site.network.label site.label "Настройки сети" %}</small><h1>{{title}}</h1></div>
+{% if site %}<div class="picker"><select aria-label="Сеть" data-switch>{% for s in points %}{% if s.network.mode != 'private' %}<option value="/desk/{{section}}/{{s.key}}/" {% if s.pk == site.pk %}selected{% endif %}>{{s.network.label|default:s.label}}</option>{% endif %}{% endfor %}</select></div>{% endif %}</div>
+{% if section == 'verification' or section == 'integrations' %}{% include 'noticetabs.html' %}{% else %}{% include 'nettabs.html' %}{% endif %}

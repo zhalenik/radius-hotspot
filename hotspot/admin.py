@@ -10,11 +10,13 @@ class Sites(admin.ModelAdmin):
             from .controls import ZONES
             kwargs['widget']=forms.Select(choices=ZONES)
         return super().formfield_for_dbfield(db_field,request,**kwargs)
-    list_display=['label','nas','owner','active','remember','plan']
+    def get_queryset(self,request):return super().get_queryset(request).filter(virtual=False)
+    def has_add_permission(self,request):return False
+    list_display=['label','nas','network','active','role']
     search_fields=['label','nas']
-    list_filter=['active','plan']
+    list_filter=['active','role']
     def get_exclude(self,request,obj=None):
-        return ('source',) if obj and obj.tunnel else ()
+        return ('plan','renew','until','owner','network','role','zone','hours','remember','duration')+(('source',) if obj and obj.tunnel else ())
     readonly_fields=['theme','hours','delivery','wifi_name','seen','internet']
 
 @admin.register(Binding)
@@ -46,7 +48,48 @@ for model in (Charge,Visit,Customer,Acceptance):
         def has_change_permission(self,request,obj=None):return False
         def has_delete_permission(self,request,obj=None):return False
     admin.site.register(model,Ledger)
-admin.site.register(Plan)
+@admin.register(Plan)
+class Plans(admin.ModelAdmin):
+    list_display=['title','monthly','sms','sms_limit','hotspots','protected','point_limit','mesh','promo','archived']
+    list_filter=['archived','promo','mesh']
+    def save_model(self,request,obj,form,change):
+        super().save_model(request,obj,form,change)
+        if obj.archived:Company.objects.filter(plan=obj).update(renew=False)
+
+@admin.register(Company)
+class Companies(admin.ModelAdmin):
+    list_display=['title','owner','plan','until','balance']
+    readonly_fields=['owner','admins','balance','period']
+    def has_add_permission(self,request):return False
+    def has_delete_permission(self,request,obj=None):return False
+    def get_form(self,request,obj=None,**kwargs):
+        form=super().get_form(request,obj,**kwargs)
+        if 'plan' in form.base_fields:
+            from django.db.models import Q
+            form.base_fields['plan'].queryset=Plan.objects.filter(Q(archived=False)|Q(pk=obj.plan_id if obj else None))
+        return form
+
+@admin.register(Invoice)
+class Invoices(admin.ModelAdmin):
+    list_display=['pk','company','amount','created','paid']
+    actions=['confirm_payment']
+    readonly_fields=['company','amount','created','paid']
+    def has_add_permission(self,request):return False
+    def has_delete_permission(self,request,obj=None):return False
+    @admin.action(description='Зачислить выбранные подтверждённые платежи')
+    def confirm_payment(self,request,queryset):
+        from .subscriptions import settle
+        if request.user.is_superuser:
+            for pk in queryset.values_list('pk',flat=True):settle(pk)
+
+@admin.register(Account)
+class AccountAdmin(admin.ModelAdmin):
+    list_display=['user','mobile']
+    def has_module_permission(self,request):return request.user.is_superuser
+    def has_view_permission(self,request,obj=None):return request.user.is_superuser
+    def has_change_permission(self,request,obj=None):return request.user.is_superuser
+    def has_add_permission(self,request):return request.user.is_superuser
+    def has_delete_permission(self,request,obj=None):return request.user.is_superuser
 
 from django import forms
 from .channels import vault,post

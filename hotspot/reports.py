@@ -10,8 +10,17 @@ from .models import Visit,Site,Binding
 from .access import recent
 
 def sites(user):
-    qs=Site.objects.defer('image','logo','landing_html').order_by('label')
-    return qs if user.is_superuser else qs.filter(owner=user)
+    qs=Site.objects.filter(virtual=False).defer('image','logo','landing_html').order_by('label')
+    if user.is_superuser and not getattr(user,'company_id',None):return qs
+    if getattr(user,'company_id',None):return qs.filter(network__company_id=user.company_id,network__company__admins=user)
+    return qs.filter(Q(network__isnull=True,owner=user)|Q(network__company__admins=user)).distinct()
+
+def profiles(user):
+    # A gateway doubles as the network profile before the first physical device is attached.
+    qs=Site.objects.filter(role='gateway').defer('image','logo','landing_html').order_by('label')
+    if user.is_superuser and not getattr(user,'company_id',None):return qs
+    if getattr(user,'company_id',None):return qs.filter(network__company_id=user.company_id,network__company__admins=user)
+    return qs.filter(Q(network__isnull=True,owner=user)|Q(network__company__in=user.companies.all()))
 
 def stamp(t):
     return timezone.localtime(t).strftime('%d.%m.%Y %H:%M:%S') if t else '—'
@@ -20,7 +29,7 @@ def protect(v):
     v=str(v)
     return "'"+v if v.lstrip().startswith(('=','+','-','@')) or v.startswith(('\t','\r','\n')) else v
 
-methods={'test':'Пилот','sms':'SMS','return':'Повторный','service':'Рассылка','call':'Звонок','lookup':'Совпадение номера без проверки'}
+methods={'device':'Повторный · роутер','test':'Пилот','sms':'SMS','return':'Повторный','service':'Рассылка','call':'Звонок','lookup':'Совпадение номера без проверки'}
 @login_required
 def report(request,kind):
     q=request.POST if request.method=='POST' else request.GET

@@ -1,0 +1,234 @@
+import io,base64,secrets,re
+import qrcode
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied,ValidationError
+from django.core.validators import validate_email
+from django.db import transaction,IntegrityError
+from django.http import HttpResponse
+from django.conf import settings
+from django.shortcuts import get_object_or_404,redirect,render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_POST
+from .models import Network,Company,Site,Task,Retention
+from .reports import sites,profiles
+from .billing import limits
+from .operations import validate_ssid
+from .channels import vault
+from .desk import claim_key
+
+def networks(request):
+    if request.company:return Network.objects.filter(company=request.company)
+    if request.user.is_superuser:return Network.objects.all()
+    return Network.objects.none()
+
+def locked_org(request):
+    if not request.company:raise ValueError('Выберите компанию в меню профиля.')
+    return get_object_or_404(Company.objects.select_for_update(),pk=request.company.pk,admins=request.user)
+
+def label(p):
+    name=p.get('label','').strip()
+    if not name or len(name)>80:raise ValueError('Укажите название до 80 символов.')
+    return name
+
+def password(p):
+    value=p.get('passphrase','')
+    if not re.fullmatch(r'[ -~]{8,63}',value):raise ValueError('Пароль Wi-Fi должен содержать 8–63 латинские буквы, цифры или символы ASCII.')
+    return vault().encrypt(value.encode())
+
+@transaction.atomic
+def create_network(request):
+    org=locked_org(request)
+    p=request.POST
+    mode=p.get('mode')
+    if mode not in ('private','hotspot'):raise ValueError('Проверьте тип сети.')
+    limits(org,network=mode)
+    net=Network.objects.create(company=org,mode=mode,label=label(p),ssid=validate_ssid(p.get('ssid','')),
+        passphrase=password(p) if mode=='private' else None)
+    Site.objects.create(network=net,owner=org.owner,key=net.key,virtual=True,nas='waiting-'+net.key,label=net.label)
+    return net
+
+def queue_sync(net):
+    for point in net.devices.filter(tunnel__isnull=False):
+        if point.connected:Task.objects.create(site=point,action='sync')
+
+@transaction.atomic
+def save_network(request,net):
+    p=request.POST
+    net=get_object_or_404(networks(request).select_for_update(),pk=net.pk)
+    net.label=label(p)
+    net.ssid=validate_ssid(p.get('ssid',''))
+    if net.mode=='private' and p.get('passphrase'):net.passphrase=password(p)
+    net.save()
+    queue_sync(net)
+
+def allocate():
+    Retention.objects.select_for_update().get_or_create(pk=1)
+    taken=set(Site.objects.exclude(tunnel=None).values_list('tunnel',flat=True))
+    for i in range(3,254):
+        addr='10.245.91.'+str(i)
+        if addr not in taken:return addr
+    raise ValueError('Пул адресов исчерпан.')
+
+def inventory(name):
+    from .provision import generate
+    s=Site(label=name,nas='efir-'+secrets.token_hex(7),tunnel=allocate(),active=True)
+    s.material=generate()
+    s.mac_secret=vault().encrypt(secrets.token_hex(16).encode())
+    s.save()
+    return s
+
+@transaction.atomic
+def attach(request,network):
+    org=locked_org(request)
+    net=get_object_or_404(org.networks.select_for_update(),pk=network.pk)
+    p=request.POST
+    head=net.profile
+    ap=not head.virtual
+    limits(org,point=True,ap=ap)
+    if p.get('action')=='claim':
+        key=p.get('code','').strip()
+        if not re.fullmatch(r'[A-Za-z0-9_-]{20,64}',key):raise ValueError('Неверный формат кода.')
+        point=Site.objects.select_for_update().filter(owner=None,network=None,virtual=False,claim_hash=claim_key(key)).first()
+        if not point:raise ValueError('Код недействителен или уже использован.')
+        if point.material and point.setup_ready and not ap and net.mode=='private':
+            raise ValueError('Этот шлюз подготовлен для гостевого портала. Для защищённой сети используйте собственный роутер или незагруженную точку.')
+        if point.material and point.setup_ready and point.role!=('ap' if ap else 'gateway'):
+            raise ValueError('Роль подготовленной точки не совпадает. Выберите подходящую сеть.')
+    elif p.get('action')=='own':point=inventory(label(p))
+    else:raise ValueError('Выберите способ подключения.')
+    if point.material and not point.setup_ready:
+        point.uplink=p.get('uplink','ether1')
+        point.radio_name=p.get('radio','wlan1')
+        if not re.fullmatch('ether[1-9]',point.uplink) or point.radio_name not in ('wlan1','wlan2'):raise ValueError('Проверьте интерфейсы.')
+    if not ap:
+        # Keep the actual gateway key (including preprinted hardware IDs). Move all profile settings.
+        for field in ('theme','hours','zone','duration','remember','landing_mode','landing_url','landing_html','image','logo','only_clients',
+                      'guard','threshold','notify_email','messages_enabled','message_template','auto_confirm','delivery','integration'):
+            setattr(point,field,getattr(head,field))
+        head.connections.update(site=point)
+        head.integration=None
+        head.delete()
+    point.network=net
+    point.owner=org.owner
+    point.role='ap' if ap else 'gateway'
+    point.claim_hash=''
+    point.save()
+    if point.connected:Task.objects.create(site=point,action='sync')
+    return point
+
+@never_cache
+@login_required
+@sensitive_post_parameters('code','passphrase')
+def network_view(request,key=None):
+    records=networks(request)
+    net=get_object_or_404(records,key=key) if key else None
+    if request.method=='POST':
+        try:
+            if not net:
+                obj=create_network(request)
+                return redirect('/desk/networks/'+obj.key+'/')
+            if request.POST.get('action') in ('claim','own'):
+                obj=attach(request,net)
+                messages.success(request,'Точка привязана. Проверьте подключение и инструкции.')
+                return redirect('/desk/devices/'+obj.key+'/')
+            save_network(request,net)
+            messages.success(request,'Параметры сети сохранены. Подключённые точки получат изменения автоматически.')
+            return redirect(request.path)
+        except (ValueError,IntegrityError) as exc:messages.error(request,str(exc) if isinstance(exc,ValueError) else 'Не удалось сохранить. Обновите страницу.')
+    return render(request,'networks.html',dict(networks=records,net=net,site=net.profile if net else None,section='network'))
+
+@never_cache
+@login_required
+def devices(request,key=None):
+    qs=sites(request.user)
+    if request.user.is_superuser:qs=Site.objects.filter(virtual=False)
+    if not key:
+        if request.company:qs=qs.filter(network__company=request.company)
+        return render(request,'devices.html',dict(points=qs.select_related('network')))
+    point=get_object_or_404(qs,key=key)
+    if request.method=='POST' and point.network_id:
+        try:
+            if request.POST.get('action')=='sync':
+                if not point.connected:raise ValueError('Точка недоступна.')
+                if not Task.objects.filter(site=point,action='sync',completed=None).exists():Task.objects.create(site=point,action='sync')
+            else:
+                point.label=label(request.POST)
+                point.save(update_fields=['label'])
+            messages.success(request,'Сохранено.')
+            return redirect(request.path)
+        except ValueError as exc:messages.error(request,str(exc))
+    return render(request,'device.html',dict(s=point,net=point.network,job=Task.objects.filter(site=point,action='sync').order_by('-created').first()))
+
+@never_cache
+@login_required
+def factory(request):
+    if not request.user.is_superuser:raise PermissionDenied
+    info=dict(free=Site.objects.filter(owner=None,network=None,virtual=False))
+    if request.method=='POST':
+        try:
+            with transaction.atomic():
+                p=request.POST
+                if p.get('issue'):
+                    point=get_object_or_404(info['free'].select_for_update(),key=p['issue'])
+                else:
+                    point=inventory(label(p))
+                    if p.get('role')=='ap':point.role='ap'
+                token=secrets.token_urlsafe(24)
+                point.claim_hash=claim_key(token)
+                point.save()
+                payload='https://'+settings.PUBLIC_HOST+'/desk/networks/#'+token
+                stream=io.BytesIO()
+                qrcode.make(payload).save(stream,format='PNG')
+                info.update(point=point,token=token,qr=base64.b64encode(stream.getvalue()).decode())
+        except ValueError as exc:messages.error(request,str(exc))
+    return render(request,'factory.html',info)
+
+@never_cache
+@login_required
+@require_POST
+@transaction.atomic
+def download(request,key):
+    from .provision import package
+    qs=Site.objects.all() if request.user.is_superuser else sites(request.user)
+    s=get_object_or_404(qs.select_for_update(),key=key,virtual=False)
+    if not s.network_id and not request.user.is_superuser:raise PermissionDenied
+    mesh=request.POST.get('mode')=='trunk'
+    if mesh and (not s.network_id or s.role!='gateway' or not s.network.company.plan.mesh):raise PermissionDenied
+    if not mesh and not s.material:raise PermissionDenied
+    if not mesh and s.network_id:limits(s.network.company)
+    try:content=package(s,mesh)
+    except ValueError as exc:
+        messages.error(request,str(exc))
+        return redirect('/desk/devices/'+s.key+'/')
+    if not mesh:
+        s.setup_ready=True
+        s.save(update_fields=['setup_ready'])
+    return HttpResponse(content,content_type='application/zip',headers={'Content-Disposition':'attachment; filename="efir-'+s.key+'.zip"'})
+
+EVENTS={'offline':'Точка недоступна','online':'Связь восстановлена','guard':'Сторож обнаружил частые входы','limit':'Пакет SMS исчерпан'}
+@login_required
+def notifications(request,key=None):
+    nets=networks(request)
+    net=get_object_or_404(nets,key=key) if key else nets.first()
+    if not key and net:return redirect('/desk/notifications/'+net.key+'/')
+    site=net.profile if net else None
+    if site and request.method=='POST':
+        p=request.POST
+        try:
+            email=p.get('email','').strip()
+            events=[k for k in EVENTS if k in p.getlist('event')]
+            if email or events:validate_email(email)
+            if len(email)>254:raise ValueError('Слишком длинный адрес.')
+            with transaction.atomic():
+                net.events=events
+                net.save(update_fields=['events'])
+                site.notify_email=email
+                if site.guard=='email' and 'guard' not in events:site.guard='off'
+                elif site.guard=='off' and 'guard' in events:site.guard='email'
+                site.save(update_fields=['notify_email','guard'])
+            messages.success(request,'Уведомления обновлены.')
+            return redirect(request.path)
+        except (ValidationError,ValueError):messages.error(request,'Проверьте почту администратора.')
+    return render(request,'notifications.html',dict(networks=nets,net=net,site=site,events=EVENTS.items(),section='notifications'))

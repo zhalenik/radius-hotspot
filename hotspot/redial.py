@@ -49,6 +49,7 @@ def resume(request,site,ch,scope):
     if not ticket or not ch.payload or ch.expires+timedelta(seconds=90)<=timezone.now() or ticket.binding.revoked or ticket.binding.customer.blocked:
         return render(request,'note.html',{'message':'Откройте вход в Wi-Fi ещё раз.'})
     request.session['connected']=site.pk
+    request.session['connected_token']=ticket.token
     request.session['after_login']=True
     if ticket.used:
         response=redirect('/welcome/')

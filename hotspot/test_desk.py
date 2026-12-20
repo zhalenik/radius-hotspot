@@ -33,7 +33,7 @@ class TestDesk(TestCase):
         for endpoint in ['point','plan','preview']:
             self.assertEqual(self.client.get('/desk/'+endpoint+'/'+self.other.key+'/').status_code,404)
         self.assertEqual(self.client.post('/desk/revoke/'+str(Binding.objects.last().pk)+'/').status_code,404)
-        self.assertEqual(self.client.post('/desk/',{'issue':self.new.key}).status_code,403)
+        self.assertEqual(self.client.post('/desk/factory/',{'issue':self.new.key}).status_code,403)
         self.assertEqual(self.client.get('/system/').status_code,302)
     def test_columns(self):
         r=self.client.post('/desk/sessions/',{'col':['site','method','sid','ip'],'method':'sms'})
@@ -50,7 +50,7 @@ class TestDesk(TestCase):
     def test_qr(self):
         self.u.is_superuser=True
         self.u.save()
-        self.assertContains(self.client.post('/desk/',{'issue':self.new.key}),'data:image/png;base64,')
+        self.assertContains(self.client.post('/desk/factory/',{'issue':self.new.key}),'data:image/png;base64,')
     def test_subscription(self):
         ver=str(self.p.pk)
         billing(self.s,self.u,'renew',ver)
@@ -89,7 +89,7 @@ class TestDesk(TestCase):
             self.assertRedirects(self.client.post('/register/',dict(otp='000000',password=secrets.token_urlsafe(24))),'/desk/')
         self.new.refresh_from_db()
         self.assertIsNone(self.new.owner)
-        self.client.post('/desk/',dict(code='once'))
+        claim(User.objects.get(username='+70000000009'),'once')
         self.new.refresh_from_db()
         self.assertEqual(self.new.owner.username,'+70000000009')
         self.assertFalse(self.new.owner.is_staff)

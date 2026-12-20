@@ -19,7 +19,7 @@ from django.views.decorators.cache import never_cache
 from .models import Acceptance,Binding,Charge,Site,User,Visit
 from .access import phone,confirm,digest,request_code,current_policy
 from .billing import billing
-from .reports import sites
+from .reports import sites,profiles
 
 def claim_key(text):
     return digest('claim',text.strip())
@@ -36,25 +36,10 @@ def claim(user,text):
 @never_cache
 @login_required
 def home(request):
-    points=sites(request.user).select_related('plan','owner')
+    points=sites(request.user).select_related('network')
     from .dashboard import overview
     info=overview(request,points)
-    if request.method=='POST':
-        try:
-            if request.POST.get('issue'):
-                if not request.user.is_superuser:raise PermissionDenied
-                site=get_object_or_404(points,owner=None,key=request.POST['issue'])
-                key=secrets.token_urlsafe(21)
-                if not Site.objects.filter(pk=site.pk,owner=None).update(claim_hash=claim_key(key)):
-                    raise ValueError('Точка уже привязана.')
-                out=io.BytesIO()
-                qrcode.make('https://'+cfg.PUBLIC_HOST+'/desk/#'+key).save(out,format='PNG')
-                info.update(qr=base64.b64encode(out.getvalue()).decode(),key=key,point=site)
-            else:
-                claim(request.user,request.POST.get('code',''))
-                messages.success(request,'Точка добавлена')
-                return redirect('/desk/')
-        except ValueError as exc:messages.error(request,str(exc))
+    if request.method=='POST':raise PermissionDenied
     return render(request,'home.html',info)
 
 @login_required
@@ -88,26 +73,27 @@ def register(request):
             if not pending:
                 if not p.get('privacy') or p.get('version')!=str(policy.pk):
                     raise ValueError('Подтвердите согласие с актуальной редакцией.')
-                name=p.get('name','').strip()[:100]
+                from .business import Account
+                name=''
                 number=phone(p.get('phone',''))
-                if not name or not captcha(p.get('smart-token','')):raise ValueError('Проверьте имя и пройдите проверку.')
-                if User.objects.filter(username=number).exists():
+                if not captcha(p.get('smart-token','')):raise ValueError('Пройдите проверку.')
+                if Account.objects.filter(mobile=number).exists() or User.objects.filter(username=number).exists():
                     raise ValueError('Проверьте номер или войдите в существующий кабинет.')
                 ch=request_code(number,'signup',request.META.get('HTTP_X_REAL_IP',request.META.get('REMOTE_ADDR','')))
                 request.session['owner_signup']=[ch,number,name,None,policy.pk]
                 return redirect('/register/')
             ch,number,name,h,version=pending
-            raw=p.get('password','')
-            user=User(username=number,first_name=name)
-            validate_password(raw,user)
+            from .business import Account,accept_invites,create_company,enter
+            user=User(username=number)
             if version!=policy.pk or not confirm(ch,'signup',number,p.get('otp','')):raise ValueError('Код неверный или истёк. Проверьте редакцию документов.')
             with transaction.atomic():
-                user.set_password(raw)
+                user.set_unusable_password()
                 user.save()
+                Account.objects.create(user=user,mobile=number)
+                org=accept_invites(user,number) or create_company(user)
                 Acceptance.objects.create(user=user,policy=policy,action='registration_consent')
             request.session.pop('owner_signup',None)
-            login(request,user)
-            return redirect('/desk/')
+            return enter(request,user,org)
         except (ValueError,ValidationError,IntegrityError) as exc:
             messages.error(request,'Этот номер уже зарегистрирован.' if isinstance(exc,IntegrityError) else ' '.join(exc.messages) if isinstance(exc,ValidationError) else str(exc))
     return render(request,'register.html',dict(ready=ready,key=cfg.CAPTCHA,policy=policy,pending=pending))
@@ -115,6 +101,7 @@ def register(request):
 @login_required
 def plan(request,key):
     s=get_object_or_404(sites(request.user),key=key)
+    if s.network_id:return redirect('/desk/billing/')
     if request.method=='POST':
         try:
             billing(s,request.user,request.POST.get('action'),request.POST.get('version') if request.POST.get('offer') else None)
@@ -144,7 +131,7 @@ def fmt(m):return '%02d:%02d'%divmod(m,60)
 
 @login_required
 def design(request,key):
-    site=get_object_or_404(sites(request.user),key=key)
+    site=get_object_or_404(profiles(request.user),key=key)
     attrs=[('brand','Бренд',28,site.label[:28]),('kicker','Подпись акции',24,'ДЛЯ ГОСТЕЙ'),('promo','Заголовок баннера',48,'Время на связь'),
         ('heading','Заголовок',35,'Гостевой Wi-Fi'),('copy','Описание',116,'Укажите номер телефона, чтобы выйти в интернет.'),
         ('button','Кнопка',28,'Подключиться'),('footer','Подвал',80,'Приятного дня!'),('detail','Подробности акции',430,'')]
@@ -189,12 +176,12 @@ def design(request,key):
             if mode=='html' and not values.get('landing_html',site.landing_html):raise ValueError('Выберите HTML для показа после входа.')
             if request.FILES.get('photo'):values['image']=photo(request.FILES['photo'])
             elif p.get('remove'):values['image']=None
-            if not sites(request.user).filter(pk=site.pk).update(**values):raise PermissionDenied
+            if not profiles(request.user).filter(pk=site.pk).update(**values):raise PermissionDenied
             messages.success(request,'Портал опубликован. Изменения действуют для новых входов.')
             return redirect(request.path)
         except (ValueError,KeyError,ValidationError) as e:
             messages.error(request,str(e) if str(e).startswith('Выберите') else 'Проверьте настройки, формат UTF-8 и HTTPS-адрес.')
-    return render(request,'design.html',dict(site=site,style={'radius':22,**site.theme},section='point',points=sites(request.user),
+    return render(request,'design.html',dict(site=site,style={'radius':22,**site.theme},section='point',points=profiles(request.user),
         presets=[('Лайм','#f6f5eb #143d34 #d5fa79'),('Море','#eff4ff #143164 #99d8ff'),('Закат','#fff3e7 #492931 #ffac88'),('Пудра','#fff7fa #48194d #ebc0ff')],
         pages=[(key,label,[(k,l,n,site.theme.get(k,default)) for k,l,n,default in fields]) for key,label,fields in pages],colors=[(k,l,site.theme.get(k,c)) for k,l,c in palette]))
 
@@ -202,7 +189,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 @login_required
 @xframe_options_sameorigin
 def preview(request,key):
-    s=get_object_or_404(sites(request.user),key=key)
+    s=get_object_or_404(profiles(request.user),key=key)
     from .views import schedule
     page=request.GET.get('page','entry')
     if page=='success':return render(request,'note.html',dict(site=s,style=s.theme,preview=True))
