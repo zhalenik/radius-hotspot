@@ -2,7 +2,7 @@
 <div class="headline"><div><small>Статистика компании</small><h1>Обзор</h1></div>
 <div class="scope">
 <label>Сеть<select aria-label="Фильтр по сети" name="network" form="period"><option value="">Все сети</option>{% for n in networks %}<option value="{{n.key}}" {% if n.pk == network.pk %}selected{% endif %}>{% if not request.company %}{{n.company.title}} · {% endif %}{{n.label}}</option>{% endfor %}</select></label>
-<label>Точка<select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.nas}}</option>{% endfor %}</select></label></div></div>
+<label>Точка<select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.nas}}{% if s.label and s.label != s.nas %} · {{s.label}}{% endif %}</option>{% endfor %}</select></label></div></div>
 <div class="live"><a href="/desk/clients/?state=open&amp;network={{network.key|urlencode}}&amp;site={{site.key|urlencode}}"><i></i>Клиентов в сети<strong id="active-clients">{{online}}</strong></a><a href="#points"><i></i>Точек в сети<strong><b id="active-sites" style="font-weight:inherit">{{connected}}</b> <span>/ {{selected|length}}</span></strong></a></div>
 <section class="panel calendar"><form id="period">
 <div class="headline"><div class="pills">{% for k,name in periods %}<button name="period" value="{{k}}" {% if k == period %}class="current"{% endif %}>{{name}}</button>{% endfor %}</div>

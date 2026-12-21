@@ -9,8 +9,6 @@ from django.shortcuts import render,redirect,get_object_or_404
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from zoneinfo import ZoneInfo
-from django.db.models import Q
 from .models import Site,Task,Customer,ServiceConfig
 from .reports import sites,profiles
 from .operations import validate_ssid
@@ -102,12 +100,10 @@ def router(request,key):
     action=request.POST.get('action')
     try:
         if action=='ssid' and s.network_id:raise ValueError('Имя Wi-Fi задаётся в настройках сети.')
-        if action not in ('speed','ssid') or not s.connected or not s.wifi_ready:raise ValueError('Управление точкой недоступно.')
-        if action=='speed' and not s.internet:raise ValueError('Точка без доступа в интернет.')
-        value=validate_ssid(request.POST.get('ssid','')) if action=='ssid' else ''
-        recent=Task.objects.filter(site=s,action=action,created__gt=timezone.now()-timedelta(seconds=300 if action=='speed' else 30))
-        if action=='speed':recent=recent.filter(Q(completed=None)|Q(success=True))
-        if recent.exists():raise ValueError('Следующий замер через 5 минут после запуска.' if action=='speed' else 'Подождите 30 секунд.')
+        if action!='ssid' or not s.connected or not s.wifi_ready:raise ValueError('Управление точкой недоступно.')
+        value=validate_ssid(request.POST.get('ssid',''))
+        if Task.objects.filter(site=s,action=action,created__gt=timezone.now()-timedelta(seconds=30)).exists():
+            raise ValueError('Подождите 30 секунд.')
         job=Task.objects.create(site=s,action=action,value=value)
         return JsonResponse({'id':job.pk})
     except ValueError as exc:return JsonResponse({'error':str(exc)},status=400)
@@ -118,5 +114,5 @@ def status(request,key):
     s=get_object_or_404(sites(request.user),key=key)
     value=request.GET.get('id','')
     if not value.isascii() or not value.isdigit() or len(value)>18:return JsonResponse({},status=400)
-    job=get_object_or_404(Task,site=s,pk=value,action__in=['speed','ssid'])
-    return JsonResponse(dict(done=bool(job.completed),ok=job.success,result=job.result,wifi=s.wifi_name,speed=s.speed,measured=timezone.localtime(s.speed_time,ZoneInfo(s.zone)).strftime('%d.%m %H:%M') if s.speed_time else ''))
+    job=get_object_or_404(Task,site=s,pk=value,action='ssid')
+    return JsonResponse(dict(done=bool(job.completed),ok=job.success,result=job.result,wifi=s.wifi_name))

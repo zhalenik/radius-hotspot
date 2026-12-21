@@ -6,7 +6,6 @@ from django.core.exceptions import PermissionDenied,ValidationError
 from django.core.validators import validate_email
 from django.db import transaction,IntegrityError
 from django.http import HttpResponse
-from django.utils import timezone
 from django.conf import settings
 from django.shortcuts import get_object_or_404,redirect,render
 from django.views.decorators.cache import never_cache
@@ -178,8 +177,8 @@ def network_view(request,key=None):
                 return redirect('/desk/networks/')
             if request.POST.get('action') in ('claim','own'):
                 obj=attach(request,net)
-                messages.success(request,'Точка привязана. Проверьте подключение и инструкции.')
-                return redirect('/desk/devices/'+obj.key+'/')
+                messages.success(request,'Точка привязана.')
+                return redirect('/desk/devices/'+obj.key+('/setup/' if not obj.setup_ready else '/'))
             save_network(request,net)
             messages.success(request,'Параметры сети сохранены. Подключённые точки получат изменения автоматически.')
             return redirect(request.path)
@@ -190,12 +189,13 @@ def network_view(request,key=None):
 
 @never_cache
 @login_required
-def devices(request,key=None):
+def devices(request,key=None,setup=False):
     qs=sites(request.user)
     if request.user.is_superuser and not request.company:qs=Site.objects.filter(virtual=False)
     elif request.user.is_superuser:qs=qs|Site.objects.filter(virtual=False,network=None,owner=None)
     if not key:return redirect('/desk/networks/')
     point=get_object_or_404(qs,key=key)
+    if not point.network_id and not setup:return redirect('/desk/devices/'+point.key+'/setup/')
     if request.method=='POST' and point.network_id:
         try:
             if request.POST.get('action') in ('wan','wan-file'):
@@ -208,16 +208,21 @@ def devices(request,key=None):
                 from .wan import attachment
                 from .provision import wifi_update
                 return attachment('efir-wifi',wifi_update(point))
-            if request.POST.get('action')=='sync':
-                if not point.connected and not point.setup_ready:raise ValueError('Точка недоступна.')
-                action='provision' if point.universal and not point.role_ready else 'sync'
-                if not Task.objects.filter(site=point,action=action,completed=None).update(due=timezone.now()):Task.objects.create(site=point,action=action)
-            else:
-                point.label=label(request.POST)
-                point.save(update_fields=['label'])
+            if request.POST.get('action') not in ('save',None):raise ValueError('Недоступная операция.')
+            with transaction.atomic():
+                name=label(request.POST)
+                if 'dns' in request.POST and point.role=='gateway' and point.connected and request.POST.get('method')=='dhcp':
+                    from .wan import configure,parse
+                    cfg=parse(request.POST)
+                    if cfg['dns']!=point.wan.get('dns',''):
+                        configure(point,request.POST)
+                if name!=point.label:
+                    point.label=name
+                    point.save(update_fields=['label'])
             messages.success(request,'Сохранено.')
             return redirect(request.path)
         except ValueError as exc:messages.error(request,str(exc))
+    if setup:return render(request,'setup.html',dict(s=point,net=point.network))
     return render(request,'device.html',dict(s=point,net=point.network,wan_job=Task.objects.filter(site=point,action='wan').order_by('-created').first(),job=Task.objects.filter(site=point,action__in=['sync','provision']).order_by('-created').first()))
 
 @never_cache
@@ -261,7 +266,7 @@ def download(request,key):
     try:content=package(s)
     except ValueError as exc:
         messages.error(request,str(exc))
-        return redirect('/desk/devices/'+s.key+'/')
+        return redirect('/desk/devices/'+s.key+'/setup/')
     s.setup_ready=True
     s.save(update_fields=['setup_ready','universal'])
     if s.universal and s.network_id and not s.role_ready and not Task.objects.filter(site=s,action='provision',completed=None).exists():

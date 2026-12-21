@@ -66,12 +66,6 @@ async function refreshCounters(){
     wifi.textContent=s.name;
     if(wifi.nextSibling)wifi.nextSibling.textContent=' · Проверка '+s.seen;
    }
-   const commands=el.querySelector('.commands');
-   if(commands){
-    commands.hidden=!(s.connected&&s.ready);
-    const speed=commands.querySelector('button');
-    if(!speed.dataset.busy)speed.disabled=!s.internet;
-   }
   }
  }catch{}
 }

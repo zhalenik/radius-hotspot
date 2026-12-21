@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block content %}
+{% if net %}<a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>{% else %}<a class="crumb" href="/desk/factory/">← Подготовка точек</a>{% endif %}
+<div class="headline"><div><small>{{s.nas}} · {{s.label}}</small><h1>Настройка MikroTik</h1></div>
+{% if net %}<a href="/desk/devices/{{s.key}}/">К устройству →</a>{% endif %}</div>
+<section class="panel stack">
+{% if net and s.setup_ready or net and not s.material %}<details><summary>Применить Wi-Fi через WinBox</summary>
+<p>Обычно достаточно сохранить имя и пароль в разделе «Сети». Если устройство уже настроено, но временно не на связи, скачайте файл параметров основной сети. Подключитесь по LAN, сохраните резервную копию и перенесите файл в Files. Выполните в New Terminal</p>
+<code>/import file-name=efir-wifi.rsc verbose=yes dry-run</code><p>Если ошибок нет, выполните</p><code>/import file-name=efir-wifi.rsc</code><p>Удалите файл после применения. Пароль защищённой сети входит в файл.</p>
+<form method="post">{% csrf_token %}<button class="light" name="action" value="wifi-file">Скачать настройки Wi-Fi ↓</button></form></details>{% endif %}
+{% if s.material %}{% if not net %}<p>Установите конфигурацию до передачи устройства. Wi-Fi включится после привязки.</p>{% endif %}
+<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button>Скачать конфигурацию и инструкцию ↓</button></form>
+{% if s.wireless_link %}<p>Сначала откройте README.md из архива. Настройте мост и служебную сеть на маршрутизаторе, затем загрузите efir.rsc на точку доступа. Для каждого файла выполняйте проверку в WinBox. Ключи и пароли в архиве конфиденциальны.</p>{% else %}<ol><li>Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP на {{s.uplink}}. Радиомодуль — {{s.radio_name}}.</li>
+<li>Войдите по кабелю через WinBox по MAC-адресу, смените заводской пароль и сделайте резервную копию. Проверьте DNS и интернет. Импорт изменит Wi-Fi, отключит IPv6 и включит управление через WireGuard.</li>
+<li>Откройте README из архива. Перенесите файлы в Files и выполните проверку в терминале.<code>/import file-name=efir.rsc verbose=yes dry-run</code></li>
+<li>При отсутствии ошибок выполните <code>/import file-name=efir.rsc</code> Удалите скрипт с устройства. {% if s.universal or s.role == 'ap' %}После импорта служебный адрес LAN изменится. Для доступа через WinBox выберите устройство по MAC-адресу.{% endif %} Через две минуты проверьте статус в карточке устройства.</li></ol><p>Архив и вывод проверки содержат секреты. Не пересылайте их. Не импортируйте поверх работающей конфигурации.</p>{% endif %}
+{% endif %}
+<details><summary>Как подключить точку доступа по кабелю</summary><ol>
+<li>Соедините свободный LAN-порт маршрутизатора и ether1 подготовленной точки. Включите питание.</li>
+<li>В разделе «Сети» откройте нужную сеть и нажмите «Привязать». Отсканируйте наклейку точки или введите код.</li>
+<li>Проверьте подключение и имя Wi-Fi. При подключении через управляемый коммутатор разрешите служебный DHCP без тега и VLAN 184 с тегом на соединительных портах.</li></ol></details>
+<div class="tools"><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">WinBox ↗</a><a href="https://mikrotik.com/download" target="_blank" rel="noopener">RouterOS ↗</a><a href="https://manual.mikrotik.com/docs/cli-reference/import/" target="_blank" rel="noopener">Импорт ↗</a></div></section>{% endblock %}

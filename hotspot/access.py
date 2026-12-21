@@ -62,7 +62,7 @@ def request_code(number,scope,remote,site=None,custom=None):
     if scope=='login':body['template']='Код входа в Эфир — {code}. Никому не сообщайте код.'
     if custom:body['template']=custom
     if site:
-        body['template']=template(site.message_template,site.label)
+        body['template']=template(site.message_template,site.branch_name)
     if kind=='service':
         link=selected(site)
         if not link.allows_delivery:raise ValueError('Сервис рассылки недоступен.')

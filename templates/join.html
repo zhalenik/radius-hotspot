@@ -1,8 +1,8 @@
 <!doctype html><html lang="ru"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{{site.label}} · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css?v={{ASSET_VERSION}}"><script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script></head>
+<title>{{site.branch_name}} · Wi-Fi</title><link rel="stylesheet" href="/static/portal.css?v={{ASSET_VERSION}}"><script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script></head>
 <body style="--ink:{{style.ink|default:'#143d34'}};--paper:{{style.paper|default:'#f6f5eb'}};--accent:{{style.accent|default:'#d5fa79'}};--radius:{% if style.radius == 0 %}0{% else %}{{style.radius|default:'22'}}{% endif %}px">
-<main class="{{style.layout}} {{style.font}}">{% if site.logo %}<img class="studio-logo" alt="{{site.label}}" src="/art/{{site.key}}/logo/">{% endif %}<header><b><i>◉</i> <span id="brand">{{style.brand|default:site.label}}</span></b><span>Wi-Fi</span></header>
+<main class="{{style.layout}} {{style.font}}">{% if site.logo %}<img class="studio-logo" alt="{{site.branch_name}}" src="/art/{{site.key}}/logo/">{% endif %}<header><b><i>◉</i> <span id="brand">{{style.brand|default:site.branch_name}}</span></b><span>Wi-Fi</span></header>
 <section class="banner {% if site.image %}photo{% endif %}" {% if style.hide_banner %}hidden{% endif %} {% if site.image %}style="background-position:{{style.align|default:'center'}} center;background-image:linear-gradient(90deg,#000a,transparent),url(/art/{{site.key}}/?v={{style.rev}})"{% endif %}>
 <small id="kicker">{{style.kicker|default:"ДЛЯ ГОСТЕЙ"}}</small><strong id="promo">{{style.promo|default:"Время на связь"}}</strong><div class="ripple"><i></i><i></i><i></i><i></i><i></i></div></section>
 <details {% if not style.detail or style.hide_banner %}hidden{% endif %}><summary>Условия акции ↗</summary><p id="detail">{{style.detail}}</p></details>

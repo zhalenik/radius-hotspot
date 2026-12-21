@@ -64,7 +64,7 @@ def save(user,point,p):
             site.messages_enabled=bool(p.get('messages_enabled'))
             site.calls_enabled=bool(p.get('calls_enabled'))
             site.message_template=p.get('template','').strip()
-            template(site.message_template,site.label)
+            template(site.message_template,site.branch_name)
             notice='Изменения сохранены.'
         else:raise ValueError('Неизвестная операция.')
         if not site.messages_enabled and not call_token(site):

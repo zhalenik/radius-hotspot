@@ -132,7 +132,7 @@ def fmt(m):return '%02d:%02d'%divmod(m,60)
 @login_required
 def design(request,key):
     site=get_object_or_404(profiles(request.user),key=key)
-    attrs=[('brand','Бренд',28,site.label[:28]),('kicker','Подпись акции',24,'ДЛЯ ГОСТЕЙ'),('promo','Заголовок баннера',48,'Время на связь'),
+    attrs=[('brand','Бренд',28,site.branch_name[:28]),('kicker','Подпись акции',24,'ДЛЯ ГОСТЕЙ'),('promo','Заголовок баннера',48,'Время на связь'),
         ('heading','Заголовок',35,'Гостевой Wi-Fi'),('copy','Описание',116,'Укажите номер телефона, чтобы выйти в интернет.'),
         ('button','Кнопка',28,'Подключиться'),('footer','Подвал',80,'Приятного дня!'),('detail','Подробности акции',430,'')]
     pages=[

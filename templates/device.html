@@ -1,33 +1,25 @@
-{% extends "base.html" %}{% block content %}{% load tz %}
-{% if net %}<a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>{% else %}<a class="crumb" href="/desk/factory/">← Подготовка точек</a>{% endif %}<div class="headline"><h1>{{s.nas}}</h1></div>
-<div class="cards"><section class="panel point"><h2>Подключение</h2><div class="headline"><div class="net {% if s.online %}up{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2q-10 10 0 20q10-10 0-20"/></svg>{% if s.connected %}{% if s.internet %}Интернет есть{% else %}Нет интернета{% endif %}{% elif s.seen %}Нет связи{% else %}Связь не проверена{% endif %}</div>
-<span class="badge {% if not s.open_now %}muted{% endif %}">{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% elif s.connected and not s.wifi_ready %}Wi-Fi выключен{% else %}Вход недоступен{% endif %}</span></div>
-<p>{% if s.wifi_name %}SSID · <span class="wifi">{{s.wifi_name}}</span>{% else %}Сеть не настроена{% endif %}{% if s.seen %} · Проверка {% timezone s.zone %}{{s.seen|date:"d.m H:i"}}{% endtimezone %}{% endif %}</p>
+{% extends "base.html" %}{% load tz %}{% block content %}
+<link rel="stylesheet" href="/static/device.css?v={{ASSET_VERSION}}">
+<a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>
+<div class="headline device-heading"><h1>{{s.nas}}</h1>{% if s.label != s.nas %}<span>{{s.label}}</span>{% endif %}</div>
+<section class="panel equipment">
+<header class="device-top"><h2>Подключение</h2><div class="state {% if s.online %}on{% endif %}"><i></i>{% if s.online %}В сети{% elif s.connected %}{% if not s.internet %}Нет интернета{% else %}Wi-Fi выключен{% endif %}{% elif not s.seen %}Ожидает подключения{% else %}Нет связи{% endif %}</div></header>
+{% if not s.setup_ready and s.material %}<a class="event" href="/desk/devices/{{s.key}}/setup/">Продолжить подключение →</a>
+{% elif job and not job.completed or job and not job.success %}<p role="status">{{job.result|default:"Применение настроек…"}}</p>{% endif %}
+<form method="post" id="device-settings">{% csrf_token %}
 
-<p>{% if net %}{{s.get_role_display}}{% else %}Ожидает привязки{% endif %}{% if s.role == "ap" %} · {% if s.wireless_link %}Wi-Fi{% else %}Кабель{% endif %}{% endif %}</p>
-{% for extra in s.extra_networks.all %}<a class="event" href="/desk/networks/{{extra.key}}/">{{extra.label}} · WPA2 ↗</a>{% endfor %}
-{% if s.connected and s.wifi_ready %}<div class="commands"><form class="command" method="post" action="/desk/router/{{s.key}}/">{% csrf_token %}<input type="hidden" name="action" value="speed"><button class="light" {% if not s.internet %}disabled{% endif %}>Тест скорости</button> <span class="speed">{% if s.speed %}{{s.speed}} Мбит/с · {% timezone s.zone %}{{s.speed_time|date:"d.m H:i"}}{% endtimezone %}{% endif %}</span></form>
-<output aria-live="polite"></output><small>До сервера Эфира · 1 МБ</small></div>{% endif %}
-{% if net %}<form method="post" class="stack">{% csrf_token %}<label>Метка точки<input name="label" maxlength="80" required value="{{s.label}}"></label>
-<div class="tools"><button>Сохранить</button>{% if s.connected or s.setup_ready %}<button class="light" name="action" value="sync">Применить настройки сети</button>{% endif %}</div></form>
-{% if job %}<p>{{job.result|default:"Применение настроек…"}}</p>{% endif %}
-{% if net.mode == 'hotspot' %}<a href="/desk/sessions/?site={{s.key}}">Сессии точки ↗</a>{% endif %}{% endif %}</section>
-<section class="panel stack"><h2>Настройка MikroTik</h2>
-{% if net %}<details><summary>Применить Wi-Fi через WinBox</summary>
-<p>Обычно достаточно сохранить имя и пароль в разделе «Сети». Если устройство уже настроено, но временно не на связи, скачайте файл параметров основной сети. Подключитесь по LAN, сохраните резервную копию и перенесите файл в Files. Выполните в New Terminal</p>
-<code>/import file-name=efir-wifi.rsc verbose=yes dry-run</code><p>Если ошибок нет, выполните</p><code>/import file-name=efir-wifi.rsc</code><p>Удалите файл после применения. Пароль защищённой сети входит в файл.</p>
-<form method="post">{% csrf_token %}<button class="light" name="action" value="wifi-file">Скачать настройки Wi-Fi ↓</button></form></details>{% endif %}
-{% if s.material %}{% if not net %}<p>Установите конфигурацию до передачи устройства. Wi-Fi включится после привязки.</p>{% endif %}
-<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button>Скачать конфигурацию и инструкцию ↓</button></form>
-{% if s.wireless_link %}<p>Сначала откройте README.md из архива. Настройте мост и служебную сеть на маршрутизаторе, затем загрузите efir.rsc на точку доступа. Для каждого файла выполняйте проверку в WinBox. Ключи и пароли в архиве конфиденциальны.</p>{% else %}<ol><li>Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP на {{s.uplink}}. Радиомодуль — {{s.radio_name}}.</li>
-<li>Войдите по кабелю через WinBox по MAC-адресу, смените заводской пароль и сделайте резервную копию. Проверьте DNS и интернет. Импорт изменит Wi-Fi, отключит IPv6 и включит управление через WireGuard.</li>
-<li>Откройте README из архива. Перенесите файлы в Files и выполните проверку в терминале.<code>/import file-name=efir.rsc verbose=yes dry-run</code></li>
-<li>При отсутствии ошибок выполните <code>/import file-name=efir.rsc</code> Удалите скрипт с устройства. {% if s.universal or s.role == 'ap' %}После импорта служебный адрес LAN изменится. Для доступа через WinBox выберите устройство по MAC-адресу.{% endif %} Проверьте статус через две минуты.</li></ol><p>Архив и вывод проверки содержат секреты. Не пересылайте их. Не импортируйте поверх работающей конфигурации.</p>{% endif %}
-{% endif %}
-<details><summary>Как подключить точку доступа по кабелю</summary><ol>
-<li>Соедините свободный LAN-порт маршрутизатора и ether1 подготовленной точки. Включите питание.</li>
-<li>В разделе «Сети» откройте нужную сеть и нажмите «Привязать». Отсканируйте наклейку точки или введите код.</li>
-<li>Проверьте подключение и имя Wi-Fi. При подключении через управляемый коммутатор разрешите служебный DHCP без тега и VLAN 184 с тегом на соединительных портах.</li></ol></details>
-<div class="tools"><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">WinBox ↗</a><a href="https://mikrotik.com/download" target="_blank" rel="noopener">RouterOS ↗</a><a href="https://manual.mikrotik.com/docs/cli-reference/import/" target="_blank" rel="noopener">Импорт ↗</a></div></section></div>
-{% if net and s.role == 'gateway' %}{% include 'wan.html' %}{% endif %}
-<script src="/static/command.js?v={{ASSET_VERSION}}"></script>{% endblock %}
+<label class="d-row"><span>Название</span><input name="label" maxlength="80" required value="{{s.label}}" autocomplete="off"></label>
+<dl>
+<div class="d-row"><dt>Роль</dt><dd>{{s.get_role_display}}{% if s.role == 'ap' %} · {% if s.wireless_link %}Wi-Fi{% else %}Кабель{% endif %}{% endif %}</dd></div>
+<div class="d-row"><dt>SSID</dt><dd><a href="/desk/networks/{{net.key}}/">{{net.ssid}} ↗</a>{% if s.connected and s.wifi_name and s.wifi_name != net.ssid %}<small>На устройстве · {{s.wifi_name}}</small>{% endif %}</dd></div>
+{% for extra in s.extra_networks.all %}<div class="d-row"><dt>Дополнительная сеть</dt><dd><a href="/desk/networks/{{extra.key}}/">{{extra.ssid}} ↗</a> · WPA2</dd></div>{% endfor %}
+{% if net.mode == 'hotspot' %}<div class="d-row"><dt>Гостевой доступ</dt><dd>{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% else %}Вход недоступен{% endif %}<a class="inline" href="/desk/sessions/?site={{s.key}}">Сессии ↗</a></dd></div>{% endif %}
+<div class="d-row"><dt>Последняя проверка</dt><dd>{% if s.seen %}{% timezone s.zone %}{{s.seen|date:"d.m.Y · H:i"}}{% endtimezone %}{% else %}—{% endif %}</dd></div>
+</dl>
+{% if s.role == 'gateway' %}{% include 'wan.html' %}{% endif %}
+<div id="changes" hidden><button name="action" value="save">Сохранить</button></div>
+</form>
+</section>
+<script src="/static/wan.js?v={{ASSET_VERSION}}" defer></script>
+
+{% endblock %}

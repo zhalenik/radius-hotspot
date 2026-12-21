@@ -43,14 +43,23 @@ def allowed(org):
 
 def usage(org):
     qs=Site.objects.filter(network__company=org,virtual=False)
+    sent=Charge.objects.filter(company=org,kind='SMS',when__date__gte=cycle(org))
+    if org.quota_reset:sent=sent.filter(when__gte=org.quota_reset)
     return dict(hotspots=org.networks.filter(mode='hotspot').count(),protected=org.networks.filter(mode='private').count(),
-        points=qs.count(),mesh=qs.filter(role='ap').exists(),sms=Charge.objects.filter(company=org,kind='SMS',when__date__gte=cycle(org)).count())
+        points=qs.count(),mesh=qs.filter(role='ap').exists(),sms=sent.count())
 
 def limits(org,plan=None,network=None,point=False,ap=False):
     if plan is None:
         if not allowed(org):raise ValueError('Выберите действующий тариф.')
         plan=org.plan
     used=usage(org)
+    check_limits(plan,used,network,point,ap)
+    if network or point or ap:
+        from .models import Purchase
+        scheduled=Purchase.objects.filter(company=org,deferred=True,paid__isnull=False,activated=None,cancelled=None).select_related('plan').first()
+        if scheduled:check_limits(scheduled.plan,used,network,point,ap)
+
+def check_limits(plan,used,network=None,point=False,ap=False):
     if used['hotspots']+(network=='hotspot')>plan.hotspots or used['protected']+(network=='private')>plan.protected:
         raise ValueError('Достигнут лимит сетей этого типа.')
     if used['points']+point>plan.point_limit:raise ValueError('Достигнут лимит точек.')

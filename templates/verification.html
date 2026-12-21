@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% block content %}
 {% include 'pointnav.html' with title='Подтверждение' %}
 {% if not site %}<a href="/desk/networks/">Добавить сеть →</a>{% else %}
-<form id="channels" data-point="{{site.label}}" method="post">{% csrf_token %}
+<form id="channels" data-point="{{site.branch_name}}" method="post">{% csrf_token %}
 <div class="cards"><section class="panel stack"><h2>Способы подтверждения</h2>
 <label class="event"><input type="checkbox" name="messages_enabled" {% if site.messages_enabled %}checked{% endif %}> Сообщение с кодом <small id="cost"></small></label>
 <label class="event"><input type="checkbox" name="calls_enabled" {% if site.calls_enabled %}checked{% endif %}> Звонок</label>

@@ -77,7 +77,7 @@ class Companies(admin.ModelAdmin):
 class Purchases(admin.ModelAdmin):
     list_display=['pk','company','plan','amount','start','end','created','paid','cancelled']
     actions=['confirm_payment']
-    readonly_fields=['company','plan','amount','start','end','created','paid','cancelled']
+    readonly_fields=['company','plan','amount','start','end','created','paid','cancelled','deferred','activated','auto']
     def has_add_permission(self,request):return False
     def has_delete_permission(self,request,obj=None):return False
     def has_change_permission(self,request,obj=None):return request.user.is_superuser

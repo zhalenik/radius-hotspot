@@ -55,6 +55,8 @@ class Company(m.Model):
     until=m.DateField('Оплачено по',null=True,blank=True)
     renew=m.BooleanField('Автопродление',default=False)
     period=m.DateField('Начало периода',default=timezone.localdate)
+    quota_reset=m.DateTimeField(null=True,editable=False)
+    ending=m.BooleanField(default=False,editable=False)
     def __str__(self):return self.title
     class Meta:verbose_name_plural='Компании'
 
@@ -147,8 +149,6 @@ class Site(m.Model):
     reachable=m.BooleanField(default=False,editable=False)
     internet=m.BooleanField(default=False,editable=False)
     wifi_ready=m.BooleanField(default=False,editable=False)
-    speed=m.FloatField(null=True,editable=False)
-    speed_time=m.DateTimeField(null=True,editable=False)
     guard=m.CharField(default='off',max_length=8,editable=False)
     threshold=m.PositiveIntegerField(default=15,editable=False)
     notify_email=m.EmailField(blank=True,editable=False)
@@ -161,6 +161,9 @@ class Site(m.Model):
     @property
     def open_now(self):
         return self.online and self.lifetime()>0
+    @property
+    def branch_name(self):
+        return self.network.label if self.network_id else self.label
     def __str__(self):return self.label
     class Meta:
         verbose_name_plural='Точки'
@@ -291,6 +294,9 @@ class Purchase(m.Model):
     end=m.DateField('Окончание')
     created=m.DateTimeField('Создан',default=timezone.now)
     paid=m.DateTimeField('Оплачен',null=True)
+    deferred=m.BooleanField('После текущего периода',default=False)
+    auto=m.BooleanField('Автопродление',default=False)
+    activated=m.DateTimeField('Подключён',null=True,editable=False)
     cancelled=m.DateTimeField('Отменён',null=True)
     class Meta:
         verbose_name_plural='Покупки тарифов'

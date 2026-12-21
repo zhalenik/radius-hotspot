@@ -43,7 +43,7 @@ ol{padding-left:20px}li{margin:0 0 12px}#points{margin:24px 0 15px}
 #channels label.event small{align-self:center}
 @media(max-width:480px){#channels label.event{grid-template-columns:18px minmax(0,1fr)}#channels label.event small{grid-column:2}#channels label.event small:empty{display:none}}.plot .headline{gap:4px 16px}
 .guide{margin:0 0 20px;max-width:780px}.guide summary{color:#176556;font-weight:600}.guide li{line-height:1.55}.stack[hidden]{display:none}
-#wan{margin-top:16px;max-width:560px}.panel details code{display:block;overflow-wrap:anywhere;margin:9px 0}
+.tile-label{font-size:15px;overflow-wrap:anywhere;font-weight:550;margin-top:3px}.panel details code{display:block;overflow-wrap:anywhere;margin:9px 0}
 main>.accountbar+.headline{margin-bottom:20px}
 .cards>.panel+.panel{margin-top:0}
 .cards.overview-points{grid-template-columns:repeat(2,minmax(0,1fr))}

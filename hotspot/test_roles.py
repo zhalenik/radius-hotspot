@@ -1,9 +1,8 @@
 from types import SimpleNamespace
-from unittest.mock import patch,Mock
+from unittest.mock import patch
 from django.test import SimpleTestCase
 from django.conf import settings
 from .roles import apply_role,ensure_bridge,cable,Waiting,DHCP,ADDRESS,HOT,BR,PORT,VLAN,WIFI,FILTER,NAT
-from .operations import download_speed
 
 class Router:
     def __init__(self):
@@ -27,12 +26,6 @@ class Router:
         return []
 
 class Roles(SimpleTestCase):
-    def test_measurement(self):
-        api=Mock(return_value=[dict(status='finished',duration='3s',downloaded=1024,total=1024)])
-        self.assertEqual(download_speed(api),2.8)
-        api.return_value=[dict(status='finished',downloaded=21,total=1024)]
-        with self.assertRaises(ValueError):download_speed(api)
-
     def test_incomplete_import(self):
         api=Router()
         api.add('/system/identity',name='efir-012')

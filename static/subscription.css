@@ -1,7 +1,7 @@
 .subscriptions{font-variant-numeric:tabular-nums}
 .legal-link{font-size:14px}
 .billnav{display:flex;justify-content:flex-start}
-.billnav i{display:inline-block;width:7px;height:7px;border-radius:100%;background:#da8f1c}
+
 .billgrid,.catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 .subscriptions .panel{margin:0;overflow-wrap:anywhere}
 .subscriptions .headline h2{margin:0}
@@ -11,9 +11,28 @@
 .plan-main p,.plan-main .renewal{color:#c3dfd8}
 .plan-main .badge{color:#103f36;background:#cef590}
 .plan-main .tools{margin:18px 0 0}
-.plan-main .tools a{color:white}
-.plan-main .tools .btn{color:#103f36;background:#c9f489}
-.plan-main .renewal{margin-top:auto;padding-top:24px;font-size:14px}
+.plan-main .renewal{margin:auto 0 0;padding-top:22px;font-size:14px}
+.renewal div{display:flex;align-items:baseline;gap:12px;padding:12px 0;border-top:1px solid #ffffff36;justify-content:space-between}
+.renewal dd{color:white;font-weight:600;text-align:right;margin:0}
+.plan-main .outline,.plan-main .cancel-link{color:white;background:transparent;border:1px solid #ffffff57;font-size:14px}
+.plan-main .cancel-link{border-color:transparent;text-decoration:underline;text-underline-offset:4px;padding-inline:0;color:#d7e8e2}
+.plan-main .pending{color:white;margin-top:12px}
+.subscriptions dialog{color:#143d34;width:min(460px,94vw);padding:clamp(18px,4vw,30px);max-height:92dvh;overflow-y:auto}
+.subscriptions dialog h2{color:#103f36;margin:0;font-size:26px}
+.subscriptions dialog p{color:#435c54;margin:0}
+.subscriptions dialog .stack{gap:16px}
+.subscriptions dialog button{width:100%;margin:0}
+.subscriptions dialog .danger{background:#a63431;color:white}
+.subscriptions .order-summary{margin:0 0 18px}
+.subscriptions fieldset{margin:0;padding:0;border:0;min-width:0}
+.subscriptions legend{padding:0;font-size:14px;margin-bottom:8px}
+.subscriptions label.choice{border:1px solid var(--line);border-radius:14px;cursor:pointer;padding:14px;display:flex;align-items:flex-start;gap:10px;margin:6px 0}
+.subscriptions .choice small{display:block;color:#546a65;line-height:1.45;margin-top:6px}
+.subscriptions .choice input{margin:2px 0;width:17px;height:17px;accent-color:#126451;flex-shrink:0}
+.subscriptions .choice:has(:checked){background:#eff7f0;border-color:#1b8566}
+.subscriptions .price{border-top:1px solid var(--line);margin:0;padding-top:15px;font-size:16px;letter-spacing:normal}
+.price strong,.amount{font-size:24px}
+.subscriptions button:disabled{background:#ebf0ec;color:#637970;opacity:1;cursor:default}
 .monthly{font-size:15px}.monthly b{font-size:32px;letter-spacing:-.035em;font-weight:610}
 .usage .cap{margin:23px 0}.meter-count{color:#68817a}.meter-count b,.feature strong{color:#123d32;font-weight:600}
 .cap progress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#e6eeea;margin-top:8px;accent-color:#197765}
@@ -21,11 +40,7 @@
 .cap progress::-webkit-progress-value{background:#197765;border-radius:6px}
 .cap progress::-moz-progress-bar{background:#197765}
 .feature{padding-top:16px;border-top:1px solid var(--line)}
-.links{margin-top:18px}
-.links a{display:flex;justify-content:space-between;align-items:center;text-decoration:none;gap:12px}
-.links a:hover,.plan-card.chosen{border-color:#5c9680}
-.links strong{display:block;margin-top:8px;font-size:18px;font-weight:570}
-.links b{color:#15654d;font-size:22px}
+.plan-card.chosen{border-color:#5c9680}
 .catalog{grid-template-columns:repeat(auto-fill,minmax(min(325px,100%),1fr));align-items:stretch}
 .plan-card{display:flex;flex-direction:column;gap:18px}.plan-card p{margin:0}.plan-card dl{margin:auto 0 6px}
 .plan-card dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -33,4 +48,4 @@
 .history-head{margin-bottom:20px}.history-head h2{margin:0}
 .history-head .pills a{display:inline-block;border-radius:10px;padding:9px 16px;text-decoration:none}
 .history-head a.current{color:white;background:#103f36}
-@media(max-width:820px){.billgrid{grid-template-columns:minmax(0,1fr);gap:12px}.billnav{display:grid;grid-template-columns:1fr 1fr}.billnav a{text-align:center}.links{margin-top:12px}.subscriptions .sheet{padding:0}}
+@media(max-width:820px){.billgrid{grid-template-columns:minmax(0,1fr);gap:12px}.billnav{display:grid;grid-template-columns:1.15fr .8fr 1.15fr;gap:4px;width:100%}.billnav a{text-align:center;padding:10px 4px;font-size:clamp(11px,3.3vw,14px)}.subscriptions .sheet{padding:0}}

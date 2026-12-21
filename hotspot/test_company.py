@@ -117,7 +117,7 @@ class CompaniesTests(TestCase):
         plan=Plan.objects.create(title='Next',monthly=50000,conditions='Unlimited coverage')
         Plan.objects.create(title='Hidden',promo=True)
         Plan.objects.create(title='OldPlan',archived=True)
-        for url,tab in [('billing','subscription'),('tariffs','plans'),('billing/history','history'),('billing/payments','payments')]:
+        for url,tab in [('billing','subscription'),('tariffs','plans'),('billing/history','history')]:
             page=self.client.get('/desk/'+url+'/')
             self.assertEqual(page.context['tab'],tab)
             if tab=='plans':
@@ -126,6 +126,108 @@ class CompaniesTests(TestCase):
                 self.assertContains(page,'Ваш тариф')
                 for word in ('Hidden','OldPlan'):self.assertNotContains(page,word)
             else:self.assertNotContains(page,'Unlimited coverage')
+    def test_cancel_at_period_end(self):
+        from .subscriptions import next_period
+        date=next_period(self.org)
+        response=self.client.get('/desk/billing/')
+        self.assertNotContains(response,'Сравнить тарифы')
+        self.assertNotContains(response,'billing/payments')
+        self.assertContains(response,'Отменить подписку')
+        self.assertContains(response,'Списаний нет')
+        self.assertRedirects(self.client.get('/desk/billing/payments/'),'/desk/billing/')
+        self.client.post('/desk/billing/',dict(action='stop',current=self.plan.pk))
+        self.org.refresh_from_db()
+        self.assertTrue(self.org.ending)
+        self.assertEqual(self.org.until,date-timedelta(days=1))
+        self.assertTrue(allowed(self.org))
+        self.client.post('/desk/billing/',dict(action='repeat',current=self.plan.pk))
+        self.org.refresh_from_db()
+        self.assertIsNone(self.org.until)
+        self.assertFalse(self.org.ending)
+        self.assertFalse(Charge.objects.exists())
+
+    def test_checkout_and_future_activation(self):
+        from .subscriptions import renew_due
+        from .billing import usage
+        now=timezone.localdate()
+        self.org.until=now+timedelta(days=6)
+        self.org.plan.monthly=20000
+        self.org.plan.save()
+        self.org.renew=True
+        self.org.save()
+        start=self.org.until+timedelta(days=1)
+        self.assertEqual(self.client.get('/desk/billing/').context['due'],start)
+        reserve_sms(self.org.pk,'previous',None)
+        plan=Plan.objects.create(title='Next',monthly=50000)
+        data=dict(action='choose',plan=plan.pk,offer='on',version=self.policy.pk,start='later',auto='on')
+        res=self.client.post('/desk/tariffs/',data,follow=True)
+        self.assertContains(res,'Деньги не списаны')
+        self.assertNotContains(res,'href="/desk/billing/payments/"')
+        self.assertFalse(Charge.objects.filter(kind__startswith='Тариф').exists())
+        bill=Purchase.objects.get()
+        self.assertFalse(bill.paid)
+        self.assertEqual(bill.start,start)
+        self.assertTrue(settle(bill.pk))
+        self.assertFalse(settle(bill.pk))
+        renew_due()
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.plan_id,self.plan.pk)
+        self.assertEqual(usage(self.org)['sms'],1)
+        self.assertFalse(self.org.renew)
+        self.assertEqual(self.client.get('/desk/billing/').context['upcoming'],bill)
+        with patch('django.utils.timezone.localdate',return_value=start):
+            renew_due()
+            renew_due()
+            self.org.refresh_from_db()
+            self.assertEqual(self.org.period,start)
+            self.assertEqual(self.org.plan_id,plan.pk)
+            self.assertTrue(self.org.renew)
+            self.assertEqual(usage(self.org)['sms'],0)
+        self.assertEqual(Charge.objects.filter(kind__startswith='Тариф').count(),1)
+
+    def test_switch_resets_allowance_without_deleting_history(self):
+        from .billing import usage
+        reserve_sms(self.org.pk,'sent-this-morning',None)
+        plan=Plan.objects.create(title='Next',sms_limit=1)
+        data=dict(action='choose',plan=plan.pk,offer='on',version=self.policy.pk,start='now')
+        self.assertRedirects(self.client.post('/desk/tariffs/',data),'/desk/billing/')
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.plan,plan)
+        self.assertEqual(usage(self.org)['sms'],0)
+        reserve_sms(self.org.pk,'sent-this-evening',None)
+        self.assertEqual(usage(self.org)['sms'],1)
+        self.assertEqual(Charge.objects.filter(kind='SMS').count(),2)
+        self.assertEqual(self.client.get('/desk/billing/history/?kind=sms').context['history'].paginator.count,2)
+
+    def test_equipment_page(self):
+        response=self.client.post(self.page,dict(action='own',label='Lobby'))
+        main=self.net.profile
+        path='/desk/devices/'+main.key+'/'
+        self.assertRedirects(response,path+'setup/')
+        self.assertContains(self.client.get(path+'setup/'),'Настройка MikroTik')
+        page=self.client.get(path)
+        self.assertNotContains(page,'Настройка MikroTik')
+        self.assertNotContains(page,'Тест скорости')
+        self.assertNotContains(page,'Применить настройки сети')
+        self.assertContains(page,'<details id="wan"')
+        self.assertContains(page,'id="changes" hidden')
+        self.client.post(path,dict(action='save',label='Entrance'))
+        main.refresh_from_db()
+        self.assertEqual(main.label,'Entrance')
+        self.assertEqual(main.branch_name,self.net.label)
+        self.assertContains(self.client.get('/desk/'),'Entrance')
+        self.assertFalse(Task.objects.filter(site=main,action='sync').exists())
+        Site.objects.filter(pk=main.pk).update(seen=timezone.now(),reachable=True,internet=True,wifi_ready=True)
+        data=dict(action='save',method='dhcp',dns='1.1.1.1',label='Changed')
+        self.assertEqual(self.client.post(path,data).status_code,200)
+        main.refresh_from_db()
+        self.assertEqual(main.label,'Entrance')
+        self.client.post(path,dict(data,accept='on'))
+        self.assertEqual(Task.objects.get(action='wan').value,'1.1.1.1')
+        main.refresh_from_db()
+        self.assertEqual(main.label,'Changed')
+        self.assertEqual(main.wan,{})
+
     def test_limits(self):
         self.assertContains(self.client.post(self.url,self.new),'лимит сетей')
         self.plan.mesh=False

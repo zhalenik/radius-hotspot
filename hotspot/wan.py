@@ -58,14 +58,12 @@ def configure(point,p):
     if not site.connected or not p.get('accept'):raise ValueError('Нужны связь с устройством и подтверждение изменения WAN.')
     if cfg['method']!='dhcp':raise ValueError('Статический адрес применяется локально через WinBox.')
     if Task.objects.filter(site=site,action='wan',completed=None).exists():raise ValueError('Дождитесь окончания настройки WAN.')
-    site.wan=cfg
-    site.save(update_fields=['wan'])
-    Task.objects.create(site=site,action='wan')
+    Task.objects.create(site=site,action='wan',value=cfg['dns'])
 
 def apply_wan(job):
     site=job.site
     if site.role!='gateway' or not site.network_id:raise PermissionDenied
-    config=parse(site.wan)
+    config=parse({'method':'dhcp','dns':job.value})
     if config['method']!='dhcp':raise PermissionDenied
     dns=config['dns']
     with closing(connect(site,20)) as api:
@@ -85,4 +83,5 @@ def apply_wan(job):
         except Exception:
             if old!=dns or bool(client.get('use-peer-dns'))!=bool(not dns):set_address(old,client.get('use-peer-dns'))
             raise
+    Site.objects.filter(pk=site.pk).update(wan=config)
     return 'Параметры DHCP и DNS проверены'
