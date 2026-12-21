@@ -28,7 +28,7 @@ def generate(request,key):
     if request.POST.get('save'):
         mode=request.POST.get('caption')
         title=request.POST.get('custom','').strip()
-        if mode not in ('wifi','ssid','custom') or (mode=='custom' and not title) or len(title)>70 or re.search(r'[\x00-\x1f\x7f]',title):
+        if mode not in ('none','wifi','ssid','custom') or (mode=='custom' and not title) or len(title)>70 or re.search(r'[\x00-\x1f\x7f]',title):
             return HttpResponseBadRequest('Проверьте подпись.')
         net.qr_style={'caption':mode,'custom':title}
         net.save(update_fields=['qr_style'])

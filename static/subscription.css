@@ -1,0 +1,36 @@
+.subscriptions{font-variant-numeric:tabular-nums}
+.legal-link{font-size:14px}
+.billnav{display:flex;justify-content:flex-start}
+.billnav i{display:inline-block;width:7px;height:7px;border-radius:100%;background:#da8f1c}
+.billgrid,.catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.subscriptions .panel{margin:0;overflow-wrap:anywhere}
+.subscriptions .headline h2{margin:0}
+.billgrid:first-child:has(.plan-main){align-items:stretch}
+.plan-main.panel{background:#103f36;color:#fff;display:flex;flex-direction:column;align-items:stretch;border-color:#103f36}
+.plan-main h2{font-size:clamp(34px,3vw,48px);line-height:1.13;color:#fff;margin:32px 0 10px;letter-spacing:-.045em}
+.plan-main p,.plan-main .renewal{color:#c3dfd8}
+.plan-main .badge{color:#103f36;background:#cef590}
+.plan-main .tools{margin:18px 0 0}
+.plan-main .tools a{color:white}
+.plan-main .tools .btn{color:#103f36;background:#c9f489}
+.plan-main .renewal{margin-top:auto;padding-top:24px;font-size:14px}
+.monthly{font-size:15px}.monthly b{font-size:32px;letter-spacing:-.035em;font-weight:610}
+.usage .cap{margin:23px 0}.meter-count{color:#68817a}.meter-count b,.feature strong{color:#123d32;font-weight:600}
+.cap progress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#e6eeea;margin-top:8px;accent-color:#197765}
+.cap progress::-webkit-progress-bar{background:#e6eeea}
+.cap progress::-webkit-progress-value{background:#197765;border-radius:6px}
+.cap progress::-moz-progress-bar{background:#197765}
+.feature{padding-top:16px;border-top:1px solid var(--line)}
+.links{margin-top:18px}
+.links a{display:flex;justify-content:space-between;align-items:center;text-decoration:none;gap:12px}
+.links a:hover,.plan-card.chosen{border-color:#5c9680}
+.links strong{display:block;margin-top:8px;font-size:18px;font-weight:570}
+.links b{color:#15654d;font-size:22px}
+.catalog{grid-template-columns:repeat(auto-fill,minmax(min(325px,100%),1fr));align-items:stretch}
+.plan-card{display:flex;flex-direction:column;gap:18px}.plan-card p{margin:0}.plan-card dl{margin:auto 0 6px}
+.plan-card dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.plan-card dd{font-weight:600;margin:0}
+.history-head{margin-bottom:20px}.history-head h2{margin:0}
+.history-head .pills a{display:inline-block;border-radius:10px;padding:9px 16px;text-decoration:none}
+.history-head a.current{color:white;background:#103f36}
+@media(max-width:820px){.billgrid{grid-template-columns:minmax(0,1fr);gap:12px}.billnav{display:grid;grid-template-columns:1fr 1fr}.billnav a{text-align:center}.links{margin-top:12px}.subscriptions .sheet{padding:0}}

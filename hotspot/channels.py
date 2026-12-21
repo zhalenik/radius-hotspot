@@ -64,6 +64,7 @@ def update_call_status():
         Retention.objects.filter(pk=1).update(calls_ready=status==400)
 
 def call_token(site):
+    if not site.calls_enabled:return ''
     if cfg.CALLS or Retention.objects.filter(pk=1,calls_ready=True).exists():
         return service_token()
     return ''

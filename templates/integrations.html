@@ -1,15 +1,14 @@
 {% extends 'base.html' %}{% block content %}
 {% include 'pointnav.html' with title='Интеграции' %}
 {% if not site %}<a href="/desk/">Добавьте точку →</a>{% else %}
-<div class="cards"><section class="panel"><h2>Подключить сервис</h2><p>Каждому подключению можно дать своё название.</p>
+<div class="cards"><section class="panel"><h2>Подключить сервис</h2>
 <form method="post" class="stack">{% csrf_token %}<label>Доступные интеграции<select name="provider" required><option value="">Выберите сервис</option><option value="gatebot">GateBot</option></select></label>
 <div id="provider" class="stack" hidden><label>Название<input name="title" maxlength="70" placeholder="Например, салон на Невском"></label>
 <label>Токен филиала<input name="secret" type="password" maxlength="512" autocomplete="new-password" required></label>
-<p>Филиал и доступные возможности определятся по токену. Для смены ключа подключите новый, выберите его в подтверждении и удалите прежнее подключение.</p>
 <button name="action" value="connect">Подключить GateBot</button></div></form></section>
 <section class="panel"><h2>Подключённые сервисы</h2>
 {% for link in site.connections.all %}<form method="post" class="branch">{% csrf_token %}<strong>{{link.title}}</strong> {% if site.integration_id == link.pk %}<span class="badge">Используется</span>{% endif %}
 <p>GateBot{% if link.allows_delivery %} · Рассылка{% endif %}{% if link.allows_lookup %} · Поиск клиентов{% endif %}</p>
-{% if link.branch %}<p>Прежний ключ. Для обновления подключите токен филиала.</p>{% endif %}
-<input name="remove" type="hidden" value="{{link.pk}}"><button class="light" name="action" value="remove">Отключить</button></form>{% empty %}<p>Пока нет подключений. Звонки и SMS доступны без интеграций.</p>{% endfor %}
+{% if site.integration_id != link.pk %}<button class="light" name="action" value="select">Использовать</button><input type="hidden" name="select" value="{{link.pk}}">{% endif %}
+<input name="remove" type="hidden" value="{{link.pk}}"><button class="light" name="action" value="remove">Отключить</button></form>{% empty %}<p>Нет подключений.</p>{% endfor %}
 <a href="/desk/verification/{{site.key}}/">Настроить подтверждение →</a></section></div>{% endif %}{% endblock %}

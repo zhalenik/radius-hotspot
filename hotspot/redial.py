@@ -30,7 +30,7 @@ def prepare(ch):
     site=Site.objects.filter(pk=pk,active=True).first()
     number,doc,at,options=unpack(ch)[:4]
     policy=current_policy()
-    if (not site or not policy or policy.pk!=doc or not site.lifetime() or options!=mode(site)
+    if (not site or not site.calls_enabled or not policy or policy.pk!=doc or not site.lifetime() or options!=mode(site)
         or digest('number',number)!=ch.number_hash):return None
     customer,_=Customer.objects.get_or_create(site=site,phone=number)
     if customer.blocked or customer.pilot:return None

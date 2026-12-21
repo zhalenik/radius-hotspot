@@ -47,6 +47,27 @@ class VerificationTests(TestCase):
         self.assertEqual(Grant.objects.get().method,'sms')
         self.assertEqual(Charge.objects.count(),1)
         self.assertTrue(Grant.objects.get().accepted_at)
+    def test_confirmation_switches(self):
+        self.client.force_login(self.owner)
+        url=self.url.replace('integrations','verification')
+        page=self.client.get(url)
+        self.assertNotContains(page,'GateBot')
+        for field in ('calls_enabled','messages_enabled'):self.assertContains(page,'name="'+field+'"')
+        data=dict(action='settings',template='{code}')
+        self.assertContains(self.client.post(url,data),'Включите хотя бы один')
+        self.assertEqual(self.client.post(url,dict(data,messages_enabled='on')).status_code,302)
+        self.site.refresh_from_db()
+        self.assertFalse(self.site.calls_enabled)
+        self.enter()
+        self.assertNotContains(self.client.get('/join/',**self.h),'Подтвердить звонком')
+        with patch('hotspot.channels.post') as post:
+            self.join(method='call')
+            post.assert_not_called()
+        self.link()
+        page=self.client.get(url)
+        for key in ('delivery','auto_confirm','only_clients'):self.assertContains(page,'name="'+key+'"')
+        self.assertNotContains(page,'name="connection"')
+        self.assertNotContains(page,'прежний ключ')
     def test_service_and_scope(self):
         link=self.link()
         other=Site.objects.create(nas='other',source='192.0.2.3',label='Other')
@@ -67,7 +88,7 @@ class VerificationTests(TestCase):
         self.assertEqual(Grant.objects.get().method,'service')
     def test_only_clients(self):
         link=self.link()
-        self.client.post(self.verify,dict(action='settings',connection=link.pk,only_clients='on',template='{code}'))
+        self.client.post(self.verify,dict(action='settings',connection=link.pk,calls_enabled='on',only_clients='on',template='{code}'))
         with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:{'found':False})) as post:
             self.assertContains(self.enter(),'Эта сеть для клиентов')
             self.assertEqual(post.call_args.args[0],'clients/lookup')
@@ -76,7 +97,7 @@ class VerificationTests(TestCase):
 
     def test_lookup(self):
         link=self.link()
-        self.client.post(self.verify,dict(action='settings',connection=link.pk,auto_confirm='on',template='{code}'))
+        self.client.post(self.verify,dict(action='settings',connection=link.pk,calls_enabled='on',auto_confirm='on',template='{code}'))
         with patch('hotspot.channels.post',return_value=Mock(status_code=200,json=lambda:{'found':True,'name':'Secret'})):
             response=self.enter()
         self.assertContains(response,'/login#')

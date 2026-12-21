@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block content %}
 <script defer src="/static/phone.js?v={{ASSET_VERSION}}"></script><section class="panel narrow"><small>Кабинет компании</small><h1>Регистрация</h1>
-{% if not ready %}<p>Регистрация пока закрыта. Администратор настраивает проверку SmartCaptcha и SMS.</p>{% endif %}
+{% if not ready %}<p>Регистрация временно недоступна.</p>{% endif %}
 <form method="post" class="stack">{% csrf_token %}
 {% if pending %}<label>Код из SMS<input name="otp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required></label>
 <button>Открыть кабинет</button><button name="reset" value="1" formnovalidate class="light">Начать заново</button>

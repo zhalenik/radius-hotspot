@@ -1,31 +1,72 @@
 {% extends "base.html" %}{% load money %}{% block content %}
-<div class="headline"><h1>Тарификация</h1><a href="/terms/?section=offer" target="_blank">Публичная оферта ↗</a></div>
-<div class="subnav"><a href="#subscription">Подписка</a><a href="#plans">Тарифы</a><a href="#payments">Оплата</a><a href="#history">Детализация</a></div>
-<div class="cards" id="subscription"><section class="panel stack"><div class="headline"><h2>{{plan.title|default:'Нет тарифа'}}</h2><span class="badge">{% if plan.archived %}Архивный{% elif active %}Активен{% else %}Не активен{% endif %}</span></div>
-{% if plan %}<strong class="price">{{plan.monthly|rub}} / мес.</strong><p>{{plan.conditions}}</p>
-<div class="lineitem">Гостевые сети <b>{{hotspots}} / {{plan.hotspots}}</b></div>
-<div class="lineitem">Защищённые сети <b>{{protected}} / {{plan.protected}}</b></div>
-<div class="lineitem">Точки <b>{{points}} / {{plan.point_limit}}</b></div>
-<div class="lineitem">Mesh <b>{{plan.mesh|yesno:"Включён,Недоступен"}}</b></div>
-<div class="lineitem">SMS в тарифе <b>{{sms}} / {{plan.sms_limit|default:"∞"}}</b></div>
-{% if plan.sms_limit %}<small>Осталось {{sms_left}} SMS</small>{% endif %}
-<p>{% if org.until %}Оплачено по {{org.until|date:"d.m.Y"}}.{% endif %}{% if plan.archived %} Тариф в архиве. Выберите другой тариф до конца периода.{% elif not org.until and not plan.monthly %}Бесплатный тариф без ограничения по сроку.{% endif %}</p>{% endif %}
+<link rel="stylesheet" href="/static/subscription.css?v={{ASSET_VERSION}}">
+<div class="headline"><h1>{% if tab == 'plans' %}Тарифы{% else %}Подписка{% endif %}</h1>
+<a class="legal-link" href="/terms/?section=offer" target="_blank" rel="noopener">Публичная оферта ↗</a></div>
+<nav class="subnav billnav" aria-label="Управление подпиской">
+<a href="/desk/billing/">Моя подписка</a><a href="/desk/tariffs/">Тарифы</a><a href="/desk/billing/payments/">Оплата{% if pending %} <i></i>{% endif %}</a><a href="/desk/billing/history/">Детализация</a></nav>
+<div class="subscriptions">
+{% if tab == 'subscription' %}
+<div class="billgrid">
+<section class="panel plan-main">
+<div class="headline"><span>Текущий тариф</span>
+<span class="badge">{% if plan.archived %}Архивный{% elif active %}Активен{% else %}Не активен{% endif %}</span></div>
+<h2>{{plan.title|default:'Нет тарифа'}}</h2>
+{% if plan %}<div class="monthly"><b>{{plan.monthly|rub}}</b> / месяц</div>
+<p>{{plan.conditions|linebreaksbr}}</p>{% endif %}
+<div class="renewal">
+{% if org.until %}{% if active %}Действует по{% else %}Истёк{% endif %} {{org.until|date:'d.m.Y'}}{% elif active %}Без ограничения по сроку{% endif %}
+{% if plan.archived %}<p>Продление недоступно</p>{% endif %}</div>
+<div class="tools"><a class="btn" href="/desk/tariffs/">{% if plan %}Сравнить тарифы{% else %}Выбрать тариф{% endif %} →</a>
+{% if pending or plan.monthly and not plan.archived %}<a href="/desk/billing/payments/">{% if pending %}К заказу № {{pending.pk}}{% else %}Продлить{% endif %} →</a>{% endif %}</div>
 </section>
-<div><section class="panel stack" id="payments"><h2>Оплата тарифа</h2>
-{% if pending %}<small>Заказ № {{pending.pk}} · Ожидает оплаты</small><strong class="price">{{pending.plan.title}} · {{pending.amount|rub}}</strong>
-<p>Один месяц с {{pending.start|date:"d.m.Y"}} по {{pending.end|date:"d.m.Y"}}. Если оплата поступит позже начала периода, срок сдвинется.</p>
-<p>Согласуйте оплату с администратором сервиса и укажите номер заказа. Тариф активируется после подтверждения платежа.</p>
+{% if plan %}<section class="panel usage"><div class="headline"><h2>Использование</h2><small>с {{period|date:'d.m.Y'}}</small></div>
+{% for title,used,limit,percent in caps %}<div class="cap">
+<div class="headline"><span>{{title}}</span><span class="meter-count"><b>{{used}}</b> / {% if limit == None %}∞{% else %}{{limit}}{% endif %}</span></div>
+{% if limit %}<progress value="{{used}}" max="{{limit}}" aria-label="{{title}}"></progress>{% elif limit == None %}<small>Без лимита</small>{% endif %}</div>{% endfor %}
+<div class="headline feature"><span>Mesh</span><strong>{{plan.mesh|yesno:"Включён,Недоступен"}}</strong></div></section>{% endif %}
+</div>
+<div class="billgrid links">
+<a class="panel" href="/desk/billing/payments/"><div><small>Оплата</small><strong>{% if pending %}Заказ № {{pending.pk}} · {{pending.amount|rub}}{% elif due and plan.monthly %}Продление с {{due|date:'d.m.Y'}}{% else %}Нет счетов к оплате{% endif %}</strong></div><b>→</b></a>
+<a class="panel" href="/desk/billing/history/"><div><small>Детализация с {{period|date:'d.m.Y'}}</small><strong>Оплачено {{total|rub}}</strong></div><b>→</b></a>
+</div>
+{% elif tab == 'plans' %}
+<div class="catalog">
+{% for p in plans %}<article class="panel plan-card {% if p.pk == org.plan_id %}chosen{% endif %}">
+<div class="headline"><h2>{{p.title}}</h2>{% if p.pk == org.plan_id %}<span class="badge">{% if active %}Ваш тариф{% else %}Не активен{% endif %}</span>{% endif %}</div>
+<div class="monthly"><b>{{p.monthly|rub}}</b> / месяц</div>
+<p>{{p.conditions|linebreaksbr}}</p>
+<dl><div><dt>Гостевые сети</dt><dd>{{p.hotspots}}</dd></div><div><dt>Защищённые сети</dt><dd>{{p.protected}}</dd></div><div><dt>Устройства</dt><dd>{{p.point_limit}}</dd></div>
+<div><dt>Mesh</dt><dd>{{p.mesh|yesno:'Включён,Нет'}}</dd></div>
+<div><dt>SMS в месяц</dt><dd>{{p.sms_limit|default:'Без лимита'}}</dd></div></dl>
+{% if p.pk == org.plan_id %}<a class="btn light" href="/desk/billing/{% if not active %}payments/{% endif %}">{% if active %}Моя подписка{% else %}Продлить{% endif %} →</a>
+{% elif pending %}<a class="btn light" href="/desk/billing/payments/">К заказу № {{pending.pk}} →</a>
+{% else %}<button type="button" data-buy="plan-{{p.pk}}">Выбрать тариф</button>
+<dialog id="plan-{{p.pk}}"><form class="stack" method="post">{% csrf_token %}<input type="hidden" name="plan" value="{{p.pk}}">
+<h2>{{p.title}} · {{p.monthly|rub}}</h2><p>{% if p.monthly %}Стоимость за один месяц. Подписка начнётся после подтверждения оплаты.{% else %}Бесплатный тариф вступит в силу сразу.{% endif %}{% if active and plan.monthly %} Неиспользованные дни прежнего тарифа не переносятся.{% endif %}</p>
+{% include 'offer.html' %}<button name="action" value="choose">{% if p.monthly %}Оформить заказ на {{p.monthly|rub}}{% else %}Подключить бесплатно{% endif %}</button>
+<button type="button" class="light" data-close>Отмена</button></form></dialog>{% endif %}</article>
+{% empty %}<p class="panel">Нет доступных тарифов.</p>{% endfor %}
+</div>
+<script src="/static/subscription.js?v={{ASSET_VERSION}}" defer></script>
+{% elif tab == 'payments' %}
+<div class="billgrid">
+<section class="panel stack"><h2>{% if pending %}Заказ № {{pending.pk}}{% else %}Оплата тарифа{% endif %}</h2>
+{% if pending %}<div class="headline">{{pending.plan.title}} <span class="badge">Ожидает оплаты</span></div><div class="monthly"><b>{{pending.amount|rub}}</b></div>
+<p>{{pending.start|date:"d.m.Y"}} — {{pending.end|date:"d.m.Y"}}</p>
+<p>Для оплаты сообщите администратору сервиса номер заказа. Если оплата поступит позже начала периода, срок сдвинется.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="order" value="{{pending.pk}}"><button class="light" name="action" value="cancel">Отменить заказ</button></form>
-{% elif plan and not plan.archived and plan.monthly %}<strong class="price">{{plan.monthly|rub}} за месяц</strong>
-{% if due and active %}<p>Следующий период с {{due|date:"d.m.Y"}}.</p>{% endif %}
-<form method="post" class="stack">{% csrf_token %}{% include 'offer.html' %}<button name="action" value="renew">Оформить продление на месяц</button></form>
-{% if active %}<form method="post" class="stack">{% csrf_token %}<p>За три дня до окончания подписки можно автоматически создавать заказ на продление. Оплата каждого заказа подтверждается отдельно.</p>
-{% if org.renew %}<button class="light" name="action" value="stop">Выключить создание заказов</button>{% else %}<button class="light" name="action" value="repeat">Создавать заказ на продление</button>{% endif %}</form>{% endif %}
-{% elif plan and active and not plan.archived %}<p>Оплата не требуется. Автоматических списаний нет.</p>{% else %}<p>Выберите доступный тариф ниже.</p>{% endif %}
-<div class="lineitem">Оплачено с {{period|date:'d.m.Y'}} <b>{{total|rub}}</b></div>
-{% for i in purchases %}<div class="event">№ {{i.pk}} · {{i.plan.title}} · {{i.amount|rub}}<br><small>{{i.start|date:"d.m.Y"}} — {{i.end|date:"d.m.Y"}}</small></div>{% endfor %}</section></div></div>
-<h2 id="plans">Доступные тарифы</h2><div class="cards">{% for p in plans %}<section class="panel stack"><h2>{{p.title}}</h2><strong class="price">{{p.monthly|rub}} / мес.</strong><p>{{p.conditions}}</p>
-<p>Гостевых сетей {{p.hotspots}} · Защищённых {{p.protected}} · Точек {{p.point_limit}} · Mesh {{p.mesh|yesno:"есть,нет"}}</p>
-<p>Включено SMS ·  {{p.sms_limit|default:"без ограничения"}}</p>
-<form class="stack" method="post">{% csrf_token %}<input type="hidden" name="plan" value="{{p.pk}}">{% include 'offer.html' %}<small>Стоимость одного месяца {{p.monthly|rub}}. Новый период начнётся при подтверждении покупки. Остаток прежнего периода не переносится.</small><button name="action" value="choose">{% if p.monthly %}Оформить покупку{% else %}Подключить бесплатно{% endif %}</button></form></section>{% empty %}<p>Других доступных тарифов пока нет.</p>{% endfor %}</div>
-<h2 id="history">Детализация</h2><div class="sheet"><table><tr><th>Дата</th><th>Операция</th><th>Точка</th><th>Стоимость</th></tr>{% for e in history %}<tr><td>{{e.when|date:"d.m.Y H:i"}}</td><td>{{e.kind}}</td><td>{{e.site.nas|default:"Компания"}}</td><td>{% if e.kind == 'SMS' and not e.amount %}В тарифе{% else %}{{e.amount|rub}}{% endif %}</td></tr>{% empty %}<tr><td>Списаний пока нет</td></tr>{% endfor %}</table></div>{% endblock %}
+{% elif plan and not plan.archived and plan.monthly %}<div>{{plan.title}}</div><div class="monthly"><b>{{plan.monthly|rub}}</b> / месяц</div>
+{% if due and active %}<p>Следующий период с {{due|date:"d.m.Y"}}</p>{% endif %}
+<form method="post" class="stack">{% csrf_token %}{% include 'offer.html' %}<button name="action" value="renew">Продлить на месяц</button></form>
+{% if active %}<form method="post" class="stack feature">{% csrf_token %}<p>Заказ на продление за три дня до окончания подписки. Оплата по подтверждению.</p>
+{% if org.renew %}<button class="light" name="action" value="stop">Отключить автозаказ</button>{% else %}<button class="light" name="action" value="repeat">Создавать заказ автоматически</button>{% endif %}</form>{% endif %}
+{% else %}<div class="monthly"><b>0 ₽</b></div><p>{% if active and not plan.archived %}Тариф «{{plan.title}}» бесплатный.{% else %}Нет счетов к оплате.{% endif %}</p><a href="/desk/tariffs/">К тарифам →</a>{% endif %}</section>
+<section class="panel stack"><h2>История покупок</h2>
+{% for i in purchases %}<div class="event"><div class="headline"><b>{{i.plan.title}}</b>{{i.amount|rub}}</div><small>№ {{i.pk}} · {{i.start|date:"d.m.Y"}} — {{i.end|date:"d.m.Y"}}</small></div>{% empty %}<p>Покупок пока нет.</p>{% endfor %}</section></div>
+{% elif tab == 'history' %}
+<div class="headline history-head"><h2>Операции <small>{{history.paginator.count}}</small></h2>
+<div class="pills"><a href="?kind=all" {% if kind == 'all' %}class="current"{% endif %}>Все</a><a href="?kind=plan" {% if kind == 'plan' %}class="current"{% endif %}>Тарифы</a><a href="?kind=sms" {% if kind == 'sms' %}class="current"{% endif %}>SMS</a></div></div>
+<div class="sheet"><table><thead><tr><th>Дата</th><th>Операция</th><th>Устройство</th><th>Стоимость</th></tr></thead><tbody>
+{% for e in history %}<tr><td>{{e.when|date:"d.m.Y H:i"}}</td><td>{{e.kind}}</td><td>{{e.site.nas|default:"—"}}</td><td>{% if e.kind == 'SMS' and not e.amount %}В тарифе{% else %}{{e.amount|rub}}{% endif %}</td></tr>{% empty %}<tr><td colspan="4">Нет операций</td></tr>{% endfor %}</tbody></table></div>
+{% if history.has_other_pages %}<div class="tools">{% if history.has_previous %}<a href="?kind={{kind}}&amp;page={{history.previous_page_number}}">← Назад</a>{% endif %} {{history.number}} / {{history.paginator.num_pages}} {% if history.has_next %}<a href="?kind={{kind}}&amp;page={{history.next_page_number}}">Далее →</a>{% endif %}</div>{% endif %}
+{% endif %}</div>{% endblock %}

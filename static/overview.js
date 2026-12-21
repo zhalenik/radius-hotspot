@@ -15,7 +15,8 @@ function tag(parent,type,cls,content){
  if(content!==undefined)el.textContent=content;
  return el;
 }
-document.querySelectorAll('.chart').forEach((el,k)=>{
+document.querySelectorAll('.chart').forEach((el,position)=>{
+ const k=el.dataset.index?Number(el.dataset.index)-1:position-1;
  const traffic=k===2, max=Math.max(1,...data.map(r=>traffic?r[3]+r[4]:r[k+1]));
  const area=tag(el,'div','bars'),tip=tag(el,'output','tip');
  const compact=matchMedia('(max-width:640px)').matches&&data.length<=7;

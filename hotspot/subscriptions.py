@@ -3,6 +3,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Sum
+from django.core.paginator import Paginator
+from django.views.decorators.cache import never_cache
 from django.shortcuts import render,redirect,get_object_or_404
 from django.utils import timezone
 from .models import Company,Plan,Charge,Acceptance,Purchase
@@ -93,21 +95,35 @@ def apply(company,user,p):
     return 'Заказ оформлен. Доступ изменится после подтверждения оплаты.' if bill.amount else 'Тариф подключён.'
 
 @login_required
-def billing_page(request):
+@never_cache
+def billing_page(request,tab='subscription'):
     org=request.company
     if not org:return redirect('/desk/profile/')
     if request.method=='POST':
-        try:messages.success(request,apply(org,request.user,request.POST))
+        try:
+            messages.success(request,apply(org,request.user,request.POST))
+            if request.POST.get('action') in ('choose','renew'):
+                if Purchase.objects.filter(company=org,paid=None,cancelled=None).exists():return redirect('/desk/billing/payments/')
+                return redirect('/desk/billing/')
         except ValueError as exc:messages.error(request,str(exc))
         return redirect(request.path)
     date=cycle(org)
     totals=usage(org)
     plan=org.plan
-    spent=Charge.objects.filter(company=org,when__date__gte=date)
-    return render(request,'billing.html',dict(org=org,plan=plan,period=date,policy=current_policy(),active=allowed(org),
-        plans=Plan.objects.filter(archived=False,promo=False).exclude(pk=org.plan_id).order_by('monthly'),
-        total=spent.aggregate(v=Sum('amount'))['v'] or 0,history=Charge.objects.filter(company=org).order_by('-when')[:150],
-        pending=Purchase.objects.filter(company=org,paid=None,cancelled=None).first(),
-        purchases=Purchase.objects.filter(company=org,paid__isnull=False).order_by('-paid')[:25],
-        due=org.until+timedelta(days=1) if org.until and plan and not plan.archived else None,
-        sms_left=max(0,plan.sms_limit-totals['sms']) if plan and plan.sms_limit else None,**totals))
+    records=Charge.objects.filter(company=org).select_related('site').order_by('-when','-pk')
+    kind=request.GET.get('kind','all')
+    if kind=='sms':records=records.filter(kind='SMS')
+    elif kind=='plan':records=records.filter(kind__startswith='Тариф')
+    else:kind='all'
+    page=Paginator(records,30).get_page(request.GET.get('page')) if tab=='history' else None
+    caps=[]
+    if plan:
+        for name,value,cap in [('Гостевые сети',totals['hotspots'],plan.hotspots),('Защищённые сети',totals['protected'],plan.protected),('Устройства',totals['points'],plan.point_limit),('SMS',totals['sms'],plan.sms_limit or None)]:
+            caps.append((name,value,cap,min(100,round(value*100/cap,1)) if cap else 0))
+    paid=Purchase.objects.filter(company=org,paid__isnull=False).select_related('plan').order_by('-paid')
+    due=org.until+timedelta(days=1) if org.until and plan and not plan.archived else None
+    return render(request,'billing.html',dict(tab=tab,org=org,plan=plan,period=date,policy=current_policy(),active=allowed(org),caps=caps,kind=kind,
+        plans=Plan.objects.filter(archived=False,promo=False).order_by('monthly','title'),
+        total=paid.filter(paid__date__gte=date).aggregate(v=Sum('amount'))['v'] or 0,history=page,
+        pending=Purchase.objects.filter(company=org,paid=None,cancelled=None).select_related('plan').first(),
+        purchases=paid[:25],due=due,sms_left=max(0,plan.sms_limit-totals['sms']) if plan and plan.sms_limit else None,**totals))

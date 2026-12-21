@@ -32,6 +32,12 @@ def save(user,point,p):
                 if not lookup:site.auto_confirm=False
                 if not delivery and site.delivery=='service':site.delivery='sms';site.messages_enabled=False
             notice='GateBot подключён. Проверьте настройки подтверждения.'
+        elif action=='select':
+            link=get_object_or_404(site.connections,pk=as_number(p.get('select','')))
+            if not link.allows_lookup and (site.auto_confirm or site.only_clients):raise ValueError('Для выбранных настроек требуется поиск клиентов.')
+            if not link.allows_delivery and site.delivery=='service':raise ValueError('Для выбранных настроек требуется рассылка.')
+            site.integration=link
+            notice='Подключение выбрано.'
         elif action=='remove':
             link=get_object_or_404(site.connections,pk=as_number(p.get('remove','')))
             if site.integration_id==link.pk:
@@ -44,8 +50,9 @@ def save(user,point,p):
             link.delete()
             notice='Подключение удалено.'
         elif action=='settings':
-            link=get_object_or_404(site.connections,pk=as_number(p['connection'])) if p.get('connection') else None
-            service=p.get('delivery')=='service'
+            link=get_object_or_404(site.connections,pk=as_number(p['connection'])) if p.get('connection') else site.integration
+            if p.get('connection') and link.pk!=site.integration_id:raise ValueError('Выберите подключение в интеграциях.')
+            service=p.get('delivery')=='service' and bool(p.get('messages_enabled'))
             auto=bool(p.get('auto_confirm'))
             if service and not (link and link.allows_delivery):raise ValueError('Выберите филиал с правом рассылки.')
             only=bool(p.get('only_clients'))
@@ -55,13 +62,14 @@ def save(user,point,p):
             site.only_clients=only
             site.auto_confirm=auto
             site.messages_enabled=bool(p.get('messages_enabled'))
+            site.calls_enabled=bool(p.get('calls_enabled'))
             site.message_template=p.get('template','').strip()
             template(site.message_template,site.label)
             notice='Изменения сохранены.'
         else:raise ValueError('Неизвестная операция.')
         if not site.messages_enabled and not call_token(site):
-            raise ValueError('Сначала включите звонки на сервере, чтобы гости не потеряли доступ. Для отключения интеграции сначала выберите SMS.')
-        site.save(update_fields=['integration','delivery','only_clients','auto_confirm','messages_enabled','message_template'])
+            raise ValueError('Включите хотя бы один доступный способ подтверждения.')
+        site.save(update_fields=['integration','delivery','only_clients','auto_confirm','calls_enabled','messages_enabled','message_template'])
         return notice
 
 @sensitive_post_parameters('secret')
@@ -73,7 +81,7 @@ def manage(request,key=None,section='integrations'):
     if not key and site:return redirect('/desk/'+section+'/'+site.key+'/')
     if site and request.method=='POST':
         try:
-            if request.POST.get('action') not in (['settings'] if section=='verification' else ['remove','connect']):
+            if request.POST.get('action') not in (['settings'] if section=='verification' else ['remove','connect','select']):
                 raise ValueError('Выберите действие.')
             messages.success(request,save(request.user,site,request.POST))
             return redirect(request.path)

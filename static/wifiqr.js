@@ -10,6 +10,8 @@ function redraw(){
  custom.required=own;
  custom.setCustomValidity(own&&!custom.value.trim()?'Введите подпись':'');
  if(!image)return;
+ const blank=mode.value==='none';
+ preview.height=blank?1440:1660;
  ctx.fillStyle='white';ctx.fillRect(0,0,preview.width,preview.height);
  const text=own?custom.value.trim():mode.value==='ssid'?form.dataset.ssid:'WIFI';
  ctx.fillStyle='#10362f';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -24,11 +26,11 @@ function redraw(){
   lines.push(line);
   if(lines.length===1||(size<=80&&lines.length<=2))break;
  }
- lines.forEach((line,i)=>ctx.fillText(line,720,154+(i-(lines.length-1)/2)*96,1260));
+ if(!blank)lines.forEach((line,i)=>ctx.fillText(line,720,154+(i-(lines.length-1)/2)*96,1260));
  const modules=image.naturalWidth/18;
  const width=modules*Math.floor(1380/modules);
  ctx.imageSmoothingEnabled=false;
- ctx.drawImage(image,(1440-width)/2,264+(1380-width)/2,width,width);
+ ctx.drawImage(image,(1440-width)/2,(blank?30:264)+(1380-width)/2,width,width);
 }
 function display(visible){
  preview.hidden=!visible;

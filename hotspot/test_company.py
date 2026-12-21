@@ -65,7 +65,9 @@ class CompaniesTests(TestCase):
         self.assertEqual(net.devices.get(),main)
         self.assertEqual(self.org.networks.count(),2)
         self.assertEqual(Site.objects.filter(virtual=False).count(),1)
-        self.assertEqual(self.client.get('/desk/',{'network':net.key}).context['selected'],[main])
+        self.assertEqual(self.client.get('/desk/',{'network':net.key}).status_code,404)
+        self.assertNotContains(self.client.get('/desk/'),'Staff')
+        self.assertNotContains(self.client.get('/desk/live/'),'Staff')
         self.assertEqual(Task.objects.get(action='radio').site,main)
         Network.objects.filter(pk=net.pk).update(syncing=False,on_air=True)
         self.client.post(self.url+net.key+'/',{'action':'delete','confirm':'on'})
@@ -78,7 +80,7 @@ class CompaniesTests(TestCase):
         main=self.own()
         ap=self.own()
         other=Network.objects.create(company=self.org,mode='private',label='Team',ssid='Private')
-        separate=Site.objects.create(network=other,owner=self.user,label='Office',nas='efir-002')
+        separate=Site.objects.create(network=other,owner=self.user,label='Office',nas='efir-999')
         now=timezone.now()
         for i,point in enumerate((main,ap,separate)):
             customer=Customer.objects.create(site=point,phone=str(i))
@@ -99,6 +101,31 @@ class CompaniesTests(TestCase):
             self.assertEqual(self.client.get(path,query).status_code,404)
         self.client.force_login(User.objects.create(username='outside'))
         self.assertEqual(self.client.get('/desk/',{'network':other.key}).status_code,404)
+    def test_clients_merged_in_each_interval(self):
+        first=self.own()
+        second=self.own()
+        now=timezone.now()
+        for i,point in enumerate([first,second,second]):
+            client,_=Customer.objects.get_or_create(site=point,phone='12')
+            Visit.objects.create(site=point,customer=client,start=now,last=now,sid=str(i))
+        page=self.client.get('/desk/')
+        self.assertEqual(page.context['totals'][1],3)
+        self.assertEqual(page.context['unique'],1)
+        self.assertEqual(page.context['chart'][-1][5],1)
+        self.assertNotContains(page,'Сессия учитывается')
+    def test_catalog(self):
+        plan=Plan.objects.create(title='Next',monthly=50000,conditions='Unlimited coverage')
+        Plan.objects.create(title='Hidden',promo=True)
+        Plan.objects.create(title='OldPlan',archived=True)
+        for url,tab in [('billing','subscription'),('tariffs','plans'),('billing/history','history'),('billing/payments','payments')]:
+            page=self.client.get('/desk/'+url+'/')
+            self.assertEqual(page.context['tab'],tab)
+            if tab=='plans':
+                self.assertContains(page,'Unlimited coverage')
+                self.assertContains(page,f'data-buy="plan-{plan.pk}"')
+                self.assertContains(page,'Ваш тариф')
+                for word in ('Hidden','OldPlan'):self.assertNotContains(page,word)
+            else:self.assertNotContains(page,'Unlimited coverage')
     def test_limits(self):
         self.assertContains(self.client.post(self.url,self.new),'лимит сетей')
         self.plan.mesh=False
@@ -160,6 +187,25 @@ class CompaniesTests(TestCase):
         renew_due()
         self.assertEqual(Purchase.objects.filter(paid=None,cancelled=None).count(),1)
         self.assertFalse(Charge.objects.exists())
+    @patch.dict(os.environ,EFIR_RADIUS_SEED='example',EFIR_WG_PUBLIC='example',EFIR_WG_ENDPOINT='192.0.2.123')
+    def test_prepared_pair(self):
+        admin=User.objects.create(username='sys',is_superuser=True,is_staff=True)
+        for i,role in enumerate(('gateway','ap')):
+            self.client.force_login(admin)
+            r=self.client.post('/desk/factory/',dict(label='Device'))
+            point=r.context['point']
+            self.assertEqual(point.nas,f'efir-{i+1:03d}')
+            response=self.client.post('/desk/download/'+point.key+'/')
+            script=zipfile.ZipFile(io.BytesIO(response.content)).read('efir.rsc').decode()
+            self.assertIn('efir-mgmt',script)
+            self.assertIn('vlan-id=184 disabled=yes',script)
+            self.assertNotIn('disabled=no',script.split('wps-mode=disabled')[-1])
+            self.client.force_login(self.user)
+            self.assertEqual(self.client.post(self.page,dict(action='claim',code=r.context['token'])).status_code,302)
+            point.refresh_from_db()
+            self.assertTrue(point.setup_ready and point.universal and not point.role_ready)
+            self.assertEqual(point.role,role)
+            self.assertTrue(Task.objects.filter(site=point,action='provision').exists())
     def test_sticker(self):
         admin=User.objects.create(username='sys',is_superuser=True,is_staff=True)
         self.client.force_login(admin)
@@ -188,7 +234,11 @@ class CompaniesTests(TestCase):
             if s==gateway:
                 self.assertIn('efir/login.html',z.namelist())
                 self.assertIn('http-pap,mac',rsc)
-            else:self.assertNotIn('/ip dhcp-server add',rsc)
+            else:
+                self.assertIn('efir-mgmt',rsc)
+                for line in rsc.splitlines():
+                    if line.startswith(('/ip dhcp-server add','/ip hotspot add','/interface wireless set','/interface vlan add')):
+                        self.assertIn('disabled=yes',line)
         self.assertEqual(self.client.get('/internal/peers/').status_code,403)
         self.assertEqual(len(self.client.get('/internal/peers/',HTTP_HOST='web',HTTP_X_BRIDGE='test').json()),2)
         self.client.force_login(User.objects.create(username='foreign'))

@@ -132,11 +132,14 @@ def work_queue():
     while True:
         try:
             close_old_connections()
-            job=Task.objects.filter(action__in=['radio','wan'],completed=None,due__lte=timezone.now()).order_by('due').first()
+            job=Task.objects.filter(action__in=['radio','wan','provision'],completed=None,due__lte=timezone.now()).order_by('due').first()
             if job:
                 job.attempts+=1
                 try:
                     if job.action=='radio':job.result=apply_radio(job)
+                    elif job.action=='provision':
+                        from .roles import provision
+                        job.result=provision(job.site)
                     else:
                         from .wan import apply_wan
                         job.result=apply_wan(job)
@@ -144,7 +147,15 @@ def work_queue():
                 except Exception as exc:
                     import traceback
                     trace=traceback.extract_tb(exc.__traceback__)
-                    print('network',job.action,job.pk,type(exc).__name__,[f.lineno for f in trace if f.filename.endswith('shared.py')],flush=True)
+                    if job.action!='provision' or job.attempts in (1,5,20):
+                        print('network',job.action,job.pk,type(exc).__name__,[f.lineno for f in trace if f.filename.endswith('shared.py')],flush=True)
+                    if job.action=='provision':
+                        from datetime import timedelta
+                        from .roles import Waiting
+                        job.result=str(exc) if isinstance(exc,Waiting) else 'Ожидание устройства. Проверьте питание и кабель.'
+                        job.due=timezone.now()+timedelta(seconds=min(300,15*job.attempts))
+                        job.save(update_fields=['due','attempts','result'])
+                        continue
                     if job.action=='radio' and job.attempts<4 and (isinstance(exc,OSError) or type(exc).__name__=='ConnectionClosed'):
                         from datetime import timedelta
                         job.due=timezone.now()+timedelta(seconds=30)

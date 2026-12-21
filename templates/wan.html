@@ -3,7 +3,7 @@
 {% if wan_job %}<p role="status">{{wan_job.result|default:"Идёт настройка WAN. Обновите страницу через минуту."}}</p>{% endif %}
 <details><summary>Настроить подключение к провайдеру</summary>
 <form method="post" class="stack" id="wan">{% csrf_token %}
-<p>Здесь задаются новые параметры. Форма не считывает текущие настройки провайдера.</p>
+
 <label>Способ подключения<select name="method"><option value="dhcp">Получать адрес по DHCP</option><option value="static">Статический IPv4 · через WinBox</option></select></label>
 <div data-manual class="stack" hidden><label>Адрес и маска<input name="address" placeholder="192.0.2.10/24"></label><label>Шлюз провайдера<input name="gateway" placeholder="192.0.2.1"></label></div>
 <label>DNS-серверы<input name="dns" value="{{s.wan.dns}}" placeholder="Один или два адреса через запятую"></label>

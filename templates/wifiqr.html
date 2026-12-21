@@ -3,7 +3,7 @@
 <p>Гость сканирует код камерой и подключается к сети «{{net.ssid}}». {% if net.mode == "private" %}<strong>Код содержит пароль Wi-Fi.</strong> Передавайте его только тем, кому разрешён доступ.{% else %}Для выхода в интернет понадобится пройти авторизацию на портале.{% endif %}</p>
 <form class="stack" id="wifi-qr" action="/desk/networks/{{net.key}}/qr/" method="post" data-ssid="{{net.ssid}}" data-mode="{{net.qr_style.caption|default:'wifi'}}">{% csrf_token %}
 <label>Надпись сверху<select name="caption">
-<option value="wifi">WIFI</option><option value="ssid">SSID · {{net.ssid}}</option><option value="custom">Свой текст</option></select></label>
+<option value="none">Без текста</option><option value="wifi">WIFI</option><option value="ssid">SSID · {{net.ssid}}</option><option value="custom">Свой текст</option></select></label>
 <label data-custom hidden>Текст над кодом<input maxlength="70" name="custom" value="{{net.qr_style.custom}}" placeholder="Например, Wi-Fi для гостей"></label>
 <div class="tools"><button type="button" class="light" data-show>Показать QR-код</button><button type="submit">Скачать PNG ↓</button></div>
 <small>Оформление сохраняется при скачивании. После изменения SSID или пароля скачайте новый код.</small>

@@ -27,7 +27,8 @@ class OperationsTests(TestCase):
         self.visit(d+timedelta(days=1),d+timedelta(days=1,hours=1),tx=50,rx=30)
         q=dict(period='custom',start='2026-01-01',end='2026-01-02',group='day')
         response=self.client.get('/desk/',q)
-        self.assertEqual(response.context['chart'],[['чт 01.01',1,1,20,20],['пт 02.01',0,2,150,40]])
+        self.assertEqual(response.context['chart'],[['чт 01.01',1,1,20,20,1],['пт 02.01',0,2,150,40,1]])
+        self.assertEqual(response.context['unique'],1)
         self.assertEqual(response.context['totals'],[1,2,170,60])
         for group,n in [('hour',48),('month',1)]:
             self.assertEqual(len(self.client.get('/desk/',dict(q,group=group)).context['chart']),n)

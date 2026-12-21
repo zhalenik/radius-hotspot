@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied,ValidationError
 from django.core.validators import validate_email
 from django.db import transaction,IntegrityError
 from django.http import HttpResponse
+from django.utils import timezone
 from django.conf import settings
 from django.shortcuts import get_object_or_404,redirect,render
 from django.views.decorators.cache import never_cache
@@ -104,7 +105,11 @@ def allocate():
 
 def inventory(name):
     from .provision import generate
-    s=Site(label=name,nas='efir-'+secrets.token_hex(7),tunnel=allocate(),active=True)
+    tunnel=allocate()
+    used=set(Site.objects.values_list('nas',flat=True))
+    number=1
+    while f'efir-{number:03d}' in used:number+=1
+    s=Site(label=name,nas=f'efir-{number:03d}',tunnel=tunnel,active=True)
     s.material=generate()
     s.mac_secret=vault().encrypt(secrets.token_hex(16).encode())
     s.save()
@@ -124,23 +129,25 @@ def attach(request,network):
         if not re.fullmatch(r'[A-Za-z0-9_-]{20,64}',key):raise ValueError('Неверный формат кода.')
         point=Site.objects.select_for_update().filter(owner=None,network=None,virtual=False,claim_hash=claim_key(key)).first()
         if not point:raise ValueError('Код недействителен или уже использован.')
-        if point.material and point.setup_ready and not ap and net.mode=='private':
+        if point.material and point.setup_ready and not point.universal and not ap and net.mode=='private':
             raise ValueError('Этот шлюз подготовлен для гостевого портала. Для защищённой сети используйте собственный роутер или незагруженную точку.')
-        if point.material and point.setup_ready and point.role!=('ap' if ap else 'gateway'):
+        if point.material and point.setup_ready and not point.universal and point.role!=('ap' if ap else 'gateway'):
             raise ValueError('Роль подготовленной точки не совпадает. Выберите подходящую сеть.')
     elif p.get('action')=='own':point=inventory(label(p))
     else:raise ValueError('Выберите способ подключения.')
     if point.material and not point.setup_ready:
+        if p.get('action')=='claim':point.universal=True
         point.uplink=p.get('uplink','ether1')
         point.radio_name=p.get('radio','wlan1')
         if not re.fullmatch('ether[1-9]',point.uplink) or point.radio_name not in ('wlan1','wlan2'):raise ValueError('Проверьте интерфейсы.')
     if ap and p.get('link')=='wifi':
         if point.setup_ready:raise ValueError('Для беспроводного соединения нужна новая конфигурация точки.')
+        point.universal=False
         point.wireless_link=True
     if not ap:
         # Keep the actual gateway key (including preprinted hardware IDs). Move all profile settings.
         for field in ('theme','hours','zone','duration','remember','landing_mode','landing_url','landing_html','image','logo','only_clients',
-                      'guard','threshold','notify_email','messages_enabled','message_template','auto_confirm','delivery','integration'):
+                      'guard','threshold','notify_email','calls_enabled','messages_enabled','message_template','auto_confirm','delivery','integration'):
             setattr(point,field,getattr(head,field))
         head.connections.update(site=point)
         head.integration=None
@@ -150,7 +157,8 @@ def attach(request,network):
     point.role='ap' if ap else 'gateway'
     point.claim_hash=''
     point.save()
-    if point.connected:Task.objects.create(site=point,action='sync')
+    if point.setup_ready and point.universal:Task.objects.create(site=point,action='provision')
+    elif point.connected:Task.objects.create(site=point,action='sync')
     return point
 
 @never_cache
@@ -201,15 +209,16 @@ def devices(request,key=None):
                 from .provision import wifi_update
                 return attachment('efir-wifi',wifi_update(point))
             if request.POST.get('action')=='sync':
-                if not point.connected:raise ValueError('Точка недоступна.')
-                if not Task.objects.filter(site=point,action='sync',completed=None).exists():Task.objects.create(site=point,action='sync')
+                if not point.connected and not point.setup_ready:raise ValueError('Точка недоступна.')
+                action='provision' if point.universal and not point.role_ready else 'sync'
+                if not Task.objects.filter(site=point,action=action,completed=None).update(due=timezone.now()):Task.objects.create(site=point,action=action)
             else:
                 point.label=label(request.POST)
                 point.save(update_fields=['label'])
             messages.success(request,'Сохранено.')
             return redirect(request.path)
         except ValueError as exc:messages.error(request,str(exc))
-    return render(request,'device.html',dict(s=point,net=point.network,wan_job=Task.objects.filter(site=point,action='wan').order_by('-created').first(),job=Task.objects.filter(site=point,action='sync').order_by('-created').first()))
+    return render(request,'device.html',dict(s=point,net=point.network,wan_job=Task.objects.filter(site=point,action='wan').order_by('-created').first(),job=Task.objects.filter(site=point,action__in=['sync','provision']).order_by('-created').first()))
 
 @never_cache
 @login_required
@@ -224,7 +233,7 @@ def factory(request):
                     point=get_object_or_404(info['free'].select_for_update(),key=p['issue'])
                 else:
                     point=inventory(label(p))
-                    if p.get('role')=='ap':point.role='ap'
+                    point.universal=True
                 token=secrets.token_urlsafe(24)
                 point.claim_hash=claim_key(token)
                 point.save()
@@ -245,17 +254,18 @@ def download(request,key):
     if request.user.is_superuser:qs=Site.objects.all() if not request.company else Site.objects.filter(pk__in=qs.values('pk'))|Site.objects.filter(network=None,owner=None)
     s=get_object_or_404(Site.objects.select_for_update().filter(pk__in=qs.values('pk')),key=key,virtual=False)
     if not s.network_id and not request.user.is_superuser:raise PermissionDenied
-    mesh=request.POST.get('mode')=='trunk'
-    if mesh and (not s.network_id or s.role!='gateway' or not s.network.company.plan.mesh):raise PermissionDenied
-    if not mesh and not s.material:raise PermissionDenied
-    if not mesh and s.network_id:limits(s.network.company)
-    try:content=package(s,mesh)
+    if not s.material:raise PermissionDenied
+    if s.network_id:limits(s.network.company)
+    if not s.setup_ready and (not s.network_id or s.role=='ap' and not s.wireless_link):
+        s.universal=True
+    try:content=package(s)
     except ValueError as exc:
         messages.error(request,str(exc))
         return redirect('/desk/devices/'+s.key+'/')
-    if not mesh:
-        s.setup_ready=True
-        s.save(update_fields=['setup_ready'])
+    s.setup_ready=True
+    s.save(update_fields=['setup_ready','universal'])
+    if s.universal and s.network_id and not s.role_ready and not Task.objects.filter(site=s,action='provision',completed=None).exists():
+        Task.objects.create(site=s,action='provision')
     return HttpResponse(content,content_type='application/zip',headers={'Content-Disposition':'attachment; filename="efir-'+s.key+'.zip"'})
 
 EVENTS={'offline':'Точка недоступна','online':'Связь восстановлена','guard':'Сторож обнаружил частые входы','limit':'Пакет SMS исчерпан'}

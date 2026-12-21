@@ -37,7 +37,7 @@ def signature(site):
     return digest('radio',net.ssid,net.mode,bytes(net.passphrase or b'').hex(),net.pk)
 
 def sync_wifi(site,api):
-    if not site.network_id:return
+    if not site.network_id or (site.universal and not site.role_ready):return
     net=site.network
     wifi=radio(api,site,True)
     if not wifi:raise ValueError('Не найден радиомодуль.')
@@ -70,12 +70,21 @@ def check(site):
     state=dict(reachable=False,internet=False,wifi_ready=False)
     try:
         with closing(connect(site,15)) as api:
-            if site.network_id and site.applied!=signature(site):
-                try:sync_wifi(site,api)
-                except Exception:pass
             wifi=radio(api,site)
+            if site.universal and site.role_ready and not wifi:
+                # A factory archive may have been imported again after a device replacement.
+                if rows(api,'/interface/vlan','disabled',name='efir-vlan')==[{'disabled':True}]:
+                    Site.objects.filter(pk=site.pk).update(role_ready=False,wifi_ready=False)
+                    Task.objects.get_or_create(site=site,action='provision',completed=None)
+                    return
+            if site.network_id and site.applied!=signature(site):
+                try:
+                    sync_wifi(site,api)
+                    wifi=radio(api,site)
+                except Exception:pass
             hs=rows(api,'/ip/hotspot','interface,disabled,invalid,name',name='efir')
             state.update(reachable=True,wifi_ready=bool(wifi and (site.role=='ap' or (site.network_id and site.network.mode=='private') or any(not r.get('disabled') and not r.get('invalid') for r in hs))))
+            if site.universal and not site.role_ready:state['wifi_ready']=False
             if wifi:state['wifi_name']=wifi['ssid']
             if site.wireless_link:state['internet']=site.network.profile.online
             for addr in (() if site.wireless_link else ('1.1.1.1','8.8.8.8')):
@@ -107,6 +116,20 @@ def validate_ssid(value):
         raise ValueError('Введите имя сети длиной от 1 до 32 байт без управляющих символов.')
     return value
 
+def download_speed(api):
+    start=time.monotonic()
+    result=list(api('/tool/fetch',url='https://10.245.91.1/static/type/probe.bin',output='none',
+                    **{'http-header-field':'Range:bytes=0-1048575'}))[-1]
+    elapsed=time.monotonic()-start
+    size=result.get('downloaded')
+    if result.get('status')!='finished' or size not in (1024,4096) or result.get('total')!=size:
+        raise ValueError('Неполная загрузка')
+    duration=re.fullmatch(r'(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?(?:(\d+)ms)?',str(result.get('duration','')))
+    if duration:
+        minutes,seconds,millis=map(float,duration.groups('0'))
+        elapsed=minutes*60+seconds+millis/1000 or elapsed
+    return round(size*1024*8/elapsed/1e6,1)
+
 def operation(task):
     site=task.site
     if task.action=='email':return notify(task)
@@ -123,7 +146,7 @@ def operation(task):
     if task.action=='login':
         ch=Challenge.objects.filter(key=task.value,received__isnull=False,used=False,ticket__expires__gt=timezone.now(),
             ticket__binding__customer__site=site,ticket__binding__customer__blocked=False,ticket__binding__revoked=False).first()
-        if not ch or not site.lifetime():return 'Заявка завершена'
+        if not ch or not site.calls_enabled or not site.lifetime():return 'Заявка завершена'
         g=ch.ticket
         with closing(connect(site)) as api:
             hosts=rows(api,'/ip/hotspot/host','address,mac-address,server,authorized',address=g.ip)
@@ -131,7 +154,7 @@ def operation(task):
                 raise ValueError('Устройство не найдено')
             list(api('/ip/hotspot/active/login',**{'ip':g.ip,'mac-address':g.binding.mac,'user':g.token,'password':ticket_secret(g.token)}))
         return 'Запрос на вход передан'
-    with closing(connect(site,15 if task.action=='speed' else 5)) as api:
+    with closing(connect(site,45 if task.action=='speed' else 12)) as api:
         if task.action=='sync':
             sync_wifi(site,api)
             return 'Настройки сети применены'
@@ -149,11 +172,7 @@ def operation(task):
             Site.objects.filter(pk=site.pk).update(wifi_name=ssid)
             return 'Название сети обновлено'
         if task.action=='speed':
-            start=time.monotonic()
-            result=list(api('/tool/fetch',url='https://10.245.91.1/static/type/probe.bin',output='none'))[-1]
-            elapsed=time.monotonic()-start
-            if result.get('status')!='finished' or result.get('downloaded')!=4096:raise ValueError()
-            rate=round(4*1024*1024*8/elapsed/1e6,1)
+            rate=download_speed(api)
             Site.objects.filter(pk=site.pk).update(speed=rate,speed_time=timezone.now())
             return f'До сервера Эфира · {rate} Мбит/с'
         raise ValueError()
@@ -217,16 +236,23 @@ def run_task(job):
             job.due=now+timedelta(seconds=(60 if job.action in ('email','notice') else 3)*job.attempts)
             job.save(update_fields=['attempts','due'])
             return
-        job.result='Не удалось выполнить. Проверьте подключение и настройки.'
+        job.result='Устройство не завершило замер. Повторите попытку.' if job.action=='speed' else 'Не удалось выполнить. Проверьте подключение и настройки.'
     job.completed=timezone.now()
     job.save()
+
+def measure(pk):
+    from django.db import connections
+    try:
+        job=Task.objects.select_related('site').filter(pk=pk,action='speed',completed=None).first()
+        if job:run_task(job)
+    finally:connections.close_all()
 
 def poll_site(pk):
     from django.db import connections
     try:
         site=Site.objects.get(pk=pk)
         if not site.network_id:return
-        if Task.objects.filter(site=site,action__in=['wan','radio'],completed=None).exists():return
+        if Task.objects.filter(site=site,action__in=['wan','radio','provision'],completed=None).exists():return
         check(site)
     except Exception as exc:print('poll',type(exc).__name__,flush=True)
     finally:connections.close_all()
@@ -242,16 +268,22 @@ def loop():
     from concurrent.futures import ThreadPoolExecutor
     executor=ThreadPoolExecutor(max_workers=4)
     checking={}
+    measuring={}
     tick=0
     while True:
         try:
             close_old_connections()
-            for job in Task.objects.filter(completed=None,due__lte=timezone.now()).exclude(action__in=['radio','wan']).select_related('site').order_by('due')[:8]:
+            for pk in Task.objects.filter(completed=None,action='speed').values_list('pk',flat=True)[:4]:
+                if pk in measuring and not measuring[pk].done():continue
+                measuring={k:v for k,v in measuring.items() if not v.done()}
+                measuring[pk]=executor.submit(measure,pk)
+            for job in Task.objects.filter(completed=None,due__lte=timezone.now()).exclude(action__in=['radio','wan','provision','speed']).select_related('site').order_by('due')[:8]:
                 run_task(job)
             if time.monotonic()>=tick:
                 tick=time.monotonic()+60
                 for site in Site.objects.filter(tunnel__isnull=False,network__isnull=False).defer('image','logo','landing_html'):
                     if site.pk in checking and not checking[site.pk].done():continue
+                    if Task.objects.filter(site=site,action='speed',completed=None).exists():continue
                     if configured(site):checking[site.pk]=executor.submit(poll_site,site.pk)
                 cleanup()
                 renewals()

@@ -134,6 +134,7 @@ def restore_device(site,d,ttl,now):
         if not ip and fresh:ip=fresh.ticket.ip
         if not ip:return 0
     if fresh:
+        if not site.calls_enabled:return 0
         g=fresh.ticket
         if g.used:return 0
         g.ip=ip
@@ -156,6 +157,7 @@ def authorize(site,d):
     if not g or (d.get('ip') and d['ip']!=g.ip):return 0
     if g.binding.customer.blocked:return 0
     if g.method=='lookup' and not site.auto_confirm:return 0
+    if g.method=='call' and not site.calls_enabled:return 0
     if site.only_clients and g.method=='return':return 0
     if g.binding.customer.pilot and (not pilot(site) or d.get('source',site.source)!=site.source):return 0
     if g.method=='return' and not recent(g.binding):return 0

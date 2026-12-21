@@ -2,7 +2,7 @@
 <small>{{site.label}} · <a href="/terms/?section=offer" target="_blank">Оферта ↗</a></small><h1>{{site.plan|default:'Нет тарифа'}}</h1>
 {% if site.plan %}<section class="panel"><h2>{{site.plan.monthly}} коп. в месяц + {{site.plan.sms}} коп. за SMS</h2>
 <p>{{site.plan.conditions}}</p><p>Период оплачен по {{site.until|default:"—"}} · Продление {% if site.renew %}включено{% else %}выключено{% endif %}</p>
-<p>Платежи пока не принимаются. Начисления приведены для информации.</p>
+
 </section>{% endif %}
 <h2>За месяц · {{totals.sms}} SMS · {{totals.total|default:0}} коп.</h2><p>Последние 100 начислений</p>
 <div class="sheet"><table><tr><th>Дата</th><th>Услуга</th><th>Сумма, коп.</th></tr>{% for e in events %}<tr><td>{{e.when}}</td><td>{{e.kind}}</td><td>{{e.amount}}</td></tr>{% empty %}<tr><td>Начислений пока нет</td></tr>{% endfor %}</table></div>{% endblock %}

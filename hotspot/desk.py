@@ -196,4 +196,4 @@ def preview(request,key):
     return render(request,'join.html',dict(site=s,style=s.theme,preview=True,closed=page=='closed',schedule=schedule(s),
         denied=page in ('blocked','denied'),blocked=page=='blocked',pending=page in ('choice','call','sms'),
         challenge=page if page in ('call','sms') else None,number='' if page=='entry' else '+7 ••• ••• 00 00',
-        calls=True,messages_on=s.messages_enabled,receiver='+7 (000) 000-00-00',left=120))
+        calls=s.calls_enabled,messages_on=s.messages_enabled,receiver='+7 (000) 000-00-00',left=120))
