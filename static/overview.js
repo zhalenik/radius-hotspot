@@ -19,8 +19,8 @@ document.querySelectorAll('.chart').forEach((el,position)=>{
  const k=el.dataset.index?Number(el.dataset.index)-1:position-1;
  const traffic=k===2, max=Math.max(1,...data.map(r=>traffic?r[3]+r[4]:r[k+1]));
  const area=tag(el,'div','bars'),tip=tag(el,'output','tip');
- const compact=matchMedia('(max-width:640px)').matches&&data.length<=7;
- area.style.width='max(100%,'+(data.length*(compact?38:traffic?75:46))+'px)';
+ const compact=data.length<=7&&el.clientWidth<430;
+ area.style.width=data.length<=7?'100%':'max(100%,'+(data.length*(traffic?75:46))+'px)';
  data.forEach((r,i)=>{
   const col=tag(area,'button','col'),box=tag(col,'div','stacked');
   const label=r[0];
@@ -32,7 +32,7 @@ document.querySelectorAll('.chart').forEach((el,position)=>{
    tag(box,'div','bar b'+n).style.height=h?'max(2px,'+h+'%)':'0';
   }
   const sum=traffic?r[3]+r[4]:r[k+1];
-  const shortValue=traffic?bytes(sum).replace(/(\d+,\d)\d /,'$1').replace(' ',''):sum.toLocaleString('ru-RU');
+  const shortValue=traffic?bytes(sum).replace(/(\d+,\d)\d /,'$1').replace(/^(\d{3}),\d/,'$1').replace(' ',''):sum.toLocaleString('ru-RU');
   const value=tag(box,'span','value',compact?shortValue:traffic?bytes(sum):sum.toLocaleString('ru-RU'));
   value.style.bottom=(sum/max*100)+'%';
   col.title=text;

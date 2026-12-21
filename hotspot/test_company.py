@@ -198,6 +198,7 @@ class CompaniesTests(TestCase):
             response=self.client.post('/desk/download/'+point.key+'/')
             script=zipfile.ZipFile(io.BytesIO(response.content)).read('efir.rsc').decode()
             self.assertIn('efir-mgmt',script)
+            self.assertIn('efir prepared',script)
             self.assertIn('vlan-id=184 disabled=yes',script)
             self.assertNotIn('disabled=no',script.split('wps-mode=disabled')[-1])
             self.client.force_login(self.user)
@@ -229,6 +230,8 @@ class CompaniesTests(TestCase):
             z=zipfile.ZipFile(io.BytesIO(response.content))
             rsc=z.read('efir.rsc').decode()
             self.assertIn(s.tunnel,rsc)
+            self.assertIn('уже',z.read('README.md').decode())
+            self.assertNotIn('отсканируйте наклейку',z.read('README.md').decode())
             self.assertIn('endpoint-address=192.0.2.123 ',rsc)
             self.assertIn('vlan-id=184',rsc)
             if s==gateway:

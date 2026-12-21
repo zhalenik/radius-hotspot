@@ -37,7 +37,11 @@ ol{padding-left:20px}li{margin:0 0 12px}#points{margin:24px 0 15px}
 .qr-preview canvas{width:100%;max-width:290px;height:auto;box-shadow:0 6px 12px #163a3210}
 .qr-settings [hidden]{display:none}.qr-settings .stack{min-width:0}.qr-settings select{min-width:0;max-width:100%}
 @media(max-width:720px){.qr-settings{grid-template-columns:minmax(0,1fr)}.qr-preview:has(canvas[hidden]){display:none}}
-.plots>.plot:last-child{grid-column:auto}.bar.b5{background:#29707a}.plot .headline{gap:4px 16px}
+.plots>.plot:last-child{grid-column:auto}.bar.b5{background:#29707a}
+#channels label.event{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:start}
+#channels label.event input{margin:1px 0}
+#channels label.event small{align-self:center}
+@media(max-width:480px){#channels label.event{grid-template-columns:18px minmax(0,1fr)}#channels label.event small{grid-column:2}#channels label.event small:empty{display:none}}.plot .headline{gap:4px 16px}
 .guide{margin:0 0 20px;max-width:780px}.guide summary{color:#176556;font-weight:600}.guide li{line-height:1.55}.stack[hidden]{display:none}
 #wan{margin-top:16px;max-width:560px}.panel details code{display:block;overflow-wrap:anywhere;margin:9px 0}
 main>.accountbar+.headline{margin-bottom:20px}

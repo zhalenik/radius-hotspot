@@ -28,10 +28,10 @@ def q(value):
     return '"'+''.join('\\%02X'%b for b in value.encode())+'"'
 
 def trunk():
-    return """# Existing Efir hotspot only. Connect a VLAN-aware switch or the wired AP to ether4.
+    return """# Existing Efir hotspot only. Prepare the guest bridge for the wireless link.
 :if ([:len [/interface bridge find name=efir-lan]] > 0) do={ :error "Already configured" }
 :if ([:len [/ip hotspot find name=efir interface=wlan1]] != 1) do={ :error "Check the Efir gateway" }
-:if ([:len [/interface ethernet find name=ether4]] != 1) do={ :error "Missing ether4" }
+:if ([:len [/ip hotspot active find]] > 0) do={ :error "Wait for guests to disconnect" }
 /interface wireless disable wlan1
 /interface bridge add name=efir-lan protocol-mode=rstp
 /interface vlan add name=efir-vlan interface=bridge vlan-id=184
@@ -41,7 +41,7 @@ def trunk():
 /ip firewall filter set [find comment="efir restrict"] in-interface=efir-lan
 /ip firewall filter set [find comment="efir guard"] in-interface=efir-lan
 /ip firewall filter set [find comment="efir dhcp"] in-interface=efir-lan
-/ip firewall nat set [find comment="efir tls"] in-interface=efir-lan
+/ip firewall nat set [find comment="efir tls" chain=pre-hotspot] in-interface=efir-lan
 /ip address set [find interface=wlan1] interface=efir-lan
 /ip dhcp-server set [find interface=wlan1] interface=efir-lan
 /ip hotspot set [find name=efir] interface=efir-lan
@@ -159,30 +159,31 @@ def config(s):
 /ip dhcp-server set [find interface=bridge] disabled=yes name=efir-mgmt address-pool=efir-mgmt\r
 /ip address add address=10.223.{slot}.1/24 interface=bridge comment="efir management"\r
 /ip address disable [find interface=bridge address="192.168.88.1/24"]\r
+/interface vlan set [find name=efir-vlan] comment="efir prepared"\r
 """
     if s.wireless_link:
         from .backhaul import satellite
         return satellite(s,script)
     return script
 
-def package(s,mesh=False):
+def package(s):
     output=io.BytesIO()
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
-        z.writestr('efir.rsc',trunk() if mesh else config(s))
-        if not mesh and s.wireless_link:
+        z.writestr('efir.rsc',config(s))
+        if s.wireless_link:
             from .backhaul import router_link
             z.writestr('router-link.rsc',router_link(s,os.environ.get('EFIR_WG_ENDPOINT','')))
             if not s.network.profile.material:z.writestr('router-bridge.rsc',trunk())
-        if not mesh and (s.universal or s.role=='gateway' and (not s.network_id or s.network.mode=='hotspot')):
+        if s.universal or s.role=='gateway' and (not s.network_id or s.network.mode=='hotspot'):
             html=(settings.BASE_DIR/'deploy/login.html').read_text(encoding='utf-8').replace('__HOST__',settings.PUBLIC_HOST).replace('__SITE__',s.key)
             z.writestr('efir/login.html',html)
             redirect='<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=$(link-login)"><a href="$(link-login)">Wi-Fi</a>'
             for name in ('redirect','rlogin','error','logout'):z.writestr('efir/'+name+'.html',redirect)
             for name in ('alogin','status'):z.writestr('efir/'+name+'.html',redirect.replace('$(link-login)','https://'+settings.PUBLIC_HOST+'/welcome/'))
-        z.writestr('README.md',instructions(s,mesh))
+        z.writestr('README.md',instructions(s))
     return output.getvalue()
 
-def instructions(s,mesh):
+def instructions(s):
     if s.wireless_link:
         return f"""# Точка доступа {s.nas} · соединение по Wi-Fi
 Нужны два MikroTik с пакетом wireless и общим диапазоном 802.11. Расположите точку в зоне уверенного приёма основного Wi-Fi. Радиоканал общий, поэтому скорость может снизиться. Подключать кабель между устройствами не нужно.
@@ -193,21 +194,29 @@ def instructions(s,mesh):
 5. Для каждого файла сначала загрузите его в Files, затем в New Terminal выполните /import file-name=efir.rsc verbose=yes dry-run с именем нужного файла. Если ошибок нет, выполните /import file-name=efir.rsc с тем же именем. Удалите файлы после применения. Они содержат ключи доступа.
 6. Проверьте появление {s.nas} в кабинете и выдачу адреса клиенту от основного маршрутизатора. При ошибке восстановите резервные копии через WinBox.
 """
-    text=f"""# Эфир · {s.label}
+    if not s.network_id:
+        connect='Для установки первого устройства подключите ether1 к интернету. Для дополнительной точки соедините ether1 с LAN-портом маршрутизатора этой сети. В разделе «Сети» выберите сеть, нажмите «Привязать» и отсканируйте наклейку. Первое устройство станет маршрутизатором, последующие — точками доступа.'
+    elif s.role=='ap':
+        connect=f'Соедините ether1 с LAN-портом маршрутизатора {s.network.profile.nas}. Привязка уже выполнена. Дождитесь применения настроек сети.'
+    else:
+        connect='Подключите ether1 к интернету. Маршрутизатор уже привязан к сети.'
+    if s.role=='ap' or not s.network_id:
+        connect+=' При прямом соединении настройка портов автоматическая. Если между устройствами стоит управляемый коммутатор, разрешите VLAN 184 с тегом и DHCP без тега на соединительных портах.'
+    text=f"""# Эфир · {s.nas}
 Сохраните архив в закрытом месте. В файле могут быть ключи устройства.
 WinBox https://mikrotik.com/download/winbox
 RouterOS https://mikrotik.com/download
 Инструкция https://manual.mikrotik.com/docs/cli-reference/import/
 
-{('Только для ранее настроенного шлюза Эфира с wlan1. Выведите гостей из сети на время работ. Сохраните резервную копию. Подключите точку доступа к ether4 шлюза через коммутатор. На bridge должен быть тегированный VLAN 184. Для управления точкой доступа нужен независимый DHCP на нетегированном канале.' if mesh else 'Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP-клиентом на ether1. Не импортируйте поверх действующей конфигурации. Войдите по кабелю из LAN в WinBox по MAC-адресу, смените заводской пароль и сохраните резервную копию. Проверьте выход в интернет, DNS и UDP 51821. Распакуйте архив. Если есть каталог efir, загрузите его целиком через Files в корень устройства. Если доступна постоянная память flash, разместите каталог в flash и измените html-directory на flash/efir в скрипте до импорта.')}
+Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP-клиентом на ether1. Не импортируйте поверх действующей конфигурации. Войдите по кабелю из LAN в WinBox по MAC-адресу, смените заводской пароль и сохраните резервную копию. Проверьте выход в интернет, DNS и UDP 51821. Распакуйте архив. Если есть каталог efir, загрузите его целиком через Files в корень устройства. Если доступна постоянная память flash, разместите каталог в flash и измените html-directory на flash/efir в скрипте до импорта.
 Загрузите efir.rsc в Files. Откройте New Terminal.
 Проверка — /import file-name=efir.rsc verbose=yes dry-run
 Не публикуйте вывод проверки, он содержит секреты.
 Импорт при успешной проверке — /import file-name=efir.rsc
 Удалите файл efir.rsc с роутера после успешного импорта.
-Подключите порт ether1 к интернету или к LAN-порту маршрутизатора сети для расширения покрытия. Для привязки подготовленного устройства откройте «Сети», выберите сеть, нажмите «Привязать» и отсканируйте QR-код наклейки. Первое устройство станет маршрутизатором. На последующих Эфир настроит режим точки доступа. Локальная настройка по кабелю доступна через WinBox по MAC. Если в сети есть управляемый коммутатор, он должен пропускать VLAN 184 и нетегированный DHCP.
+{connect}
 Проверьте связь в https://{settings.PUBLIC_HOST}/desk/devices/{s.key}/ через две минуты. При ошибке восстановите сохранённую конфигурацию. Не импортируйте файл повторно.
 """
     if s.universal:
         text+=f'После импорта служебный адрес LAN изменится на 10.223.{s.tunnel.split(".")[-1]}.1/24. До привязки и в режиме точки доступа используйте WinBox по MAC. В режиме маршрутизатора обновите аренду DHCP на компьютере.\n'
-    return text if mesh else text.replace('ether1',s.uplink)
+    return text.replace('ether1',s.uplink)

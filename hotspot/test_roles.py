@@ -33,10 +33,20 @@ class Roles(SimpleTestCase):
         api.return_value=[dict(status='finished',downloaded=21,total=1024)]
         with self.assertRaises(ValueError):download_speed(api)
 
+    def test_incomplete_import(self):
+        api=Router()
+        api.add('/system/identity',name='efir-012')
+        api.add(VLAN,name='efir-vlan',disabled=True)
+        device=SimpleNamespace(nas='efir-012',active=True,network_id=1,universal=True,role_ready=False,wireless_link=False)
+        from .roles import provision
+        with patch('hotspot.roles.connect',return_value=api),patch.object(Router,'close',create=True):
+            with self.assertRaisesRegex(Waiting,'Завершите установку'):provision(device)
+        self.assertFalse(api.calls)
+
     def test_cable_matches_gateway(self):
         sat,root=Router(),Router()
         device=SimpleNamespace(uplink='ether1')
-        sat.add(DHCP+'-client',status='bound',address='192.0.2.2/24',gateway='192.0.2.1',interface='ether1')
+        sat.add('/ip/dhcp-client',status='bound',address='192.0.2.2/24',gateway='192.0.2.1',interface='ether1')
         sat.add('/interface',name='ether1',**{'mac-address':'02:00:00:00:00:01'})
         root.add(DHCP,interface='bridge',name='lan')
         root.add(ADDRESS,interface='bridge',address='192.0.2.1/24')
@@ -79,7 +89,7 @@ class Roles(SimpleTestCase):
         for role,mode in [('gateway','hotspot'),('gateway','private'),('ap','hotspot'),('ap','private')]:
             api=Router()
             device=SimpleNamespace(pk=1,role=role,network=SimpleNamespace(mode=mode),uplink='ether1')
-            vlan=api.add(VLAN,interface='bridge',name='efir-vlan',disabled=True,**{'vlan-id':184})
+            vlan=api.add(VLAN,interface='bridge',name='efir-vlan',disabled=True,comment='efir prepared',**{'vlan-id':184})
             guest=api.add(ADDRESS,interface='efir-lan',address='10.5.50.1/24',disabled=True)
             api.add(DHCP,name='efir-mgmt',disabled=True)
             api.add(DHCP,name='efir-dhcp',disabled=True)

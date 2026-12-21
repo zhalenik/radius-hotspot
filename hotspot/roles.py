@@ -30,7 +30,7 @@ def identify(api,site):
         raise Waiting('Проверьте имя устройства и код на наклейке.')
 
 def cable(api,root,site):
-    lease=one(api,DHCP+'-client','status,address,gateway',interface=site.uplink)
+    lease=one(api,'/ip/dhcp-client','status,address,gateway',interface=site.uplink)
     mac=one(api,'/interface','mac-address',name=site.uplink)['mac-address']
     address=lease.get('address','').split('/')[0]
     servers={r['name'] for r in rows(root,DHCP,'name,disabled',interface='bridge') if not r.get('disabled')}
@@ -106,7 +106,7 @@ def apply_role(api,site):
         ('/radius',{'comment':'efir'},portal),
         (HOT,{'name':'efir'},portal),
         (FILTER,{'comment':'efir private'},gateway and not portal)]
-    vlan=one(api,VLAN,'.id,vlan-id,interface,disabled',name='efir-vlan')
+    vlan=one(api,VLAN,'.id,vlan-id,interface,disabled',name='efir-vlan',comment='efir prepared')
     if str(vlan['vlan-id'])!='184':raise Waiting('Проверьте идентификатор VLAN.')
     selected=[(path,one(api,path,'.id,disabled',**params),enable) for path,params,enable in rules]
     for path,item,enable in selected:
@@ -129,6 +129,8 @@ def provision(site):
     if site.role_ready:return 'Настройки сети применены'
     with closing(connect(site,10)) as api:
         identify(api,site)
+        if not rows(api,VLAN,'.id',name='efir-vlan',comment='efir prepared'):
+            raise Waiting('Завершите установку конфигурации устройства.')
         if site.role=='ap':
             main=site.network.profile
             if not main or main.virtual or not main.active or (main.universal and not main.role_ready):

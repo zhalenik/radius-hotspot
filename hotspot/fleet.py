@@ -130,7 +130,7 @@ def attach(request,network):
         point=Site.objects.select_for_update().filter(owner=None,network=None,virtual=False,claim_hash=claim_key(key)).first()
         if not point:raise ValueError('Код недействителен или уже использован.')
         if point.material and point.setup_ready and not point.universal and not ap and net.mode=='private':
-            raise ValueError('Этот шлюз подготовлен для гостевого портала. Для защищённой сети используйте собственный роутер или незагруженную точку.')
+            raise ValueError('Этот маршрутизатор поддерживает только гостевую сеть. Выберите другое устройство.')
         if point.material and point.setup_ready and not point.universal and point.role!=('ap' if ap else 'gateway'):
             raise ValueError('Роль подготовленной точки не совпадает. Выберите подходящую сеть.')
     elif p.get('action')=='own':point=inventory(label(p))

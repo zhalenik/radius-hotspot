@@ -281,9 +281,9 @@ def loop():
                 run_task(job)
             if time.monotonic()>=tick:
                 tick=time.monotonic()+60
-                for site in Site.objects.filter(tunnel__isnull=False,network__isnull=False).defer('image','logo','landing_html'):
+                busy=Task.objects.filter(action='speed',completed=None).values('site_id')
+                for site in Site.objects.filter(tunnel__isnull=False,network__isnull=False).exclude(pk__in=busy).defer('image','logo','landing_html'):
                     if site.pk in checking and not checking[site.pk].done():continue
-                    if Task.objects.filter(site=site,action='speed',completed=None).exists():continue
                     if configured(site):checking[site.pk]=executor.submit(poll_site,site.pk)
                 cleanup()
                 renewals()
