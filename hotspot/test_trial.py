@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.utils import timezone
 
-from .billing import allowed, reserve_sms
+from .billing import allowed, limits, reserve_sms, usage
 from .business import create_company
 from .models import Charge, Plan, Policy, Purchase, Site, User
 from .subscriptions import apply, next_period, order, renew_due, settle
@@ -13,7 +13,7 @@ from .subscriptions import apply, next_period, order, renew_due, settle
 class TrialTests(TestCase):
     def setUp(self):
         self.user=User.objects.create_user(username='owner')
-        self.paid=Plan.objects.get(title='Хотспот')
+        self.paid=Plan.objects.get(title='Базовый')
         self.org=create_company(self.user)
         self.trial=self.org.plan
         self.today=timezone.localdate()
@@ -22,6 +22,9 @@ class TrialTests(TestCase):
     def test_registration_grants_fourteen_calendar_days(self):
         self.assertTrue(self.trial.trial and self.trial.promo)
         self.assertEqual(self.trial.monthly,0)
+        self.assertEqual(self.paid.monthly,39900)
+        self.assertFalse(self.paid.promo or self.paid.archived or self.paid.trial)
+        self.assertEqual((self.paid.hotspots,self.paid.protected,self.paid.point_limit,self.paid.mesh),(1,1,1,False))
         for field in ('hotspots','protected','point_limit','mesh','sms_limit'):
             self.assertEqual(getattr(self.trial,field),getattr(self.paid,field))
         self.assertEqual(self.org.period,self.today)
@@ -36,6 +39,32 @@ class TrialTests(TestCase):
         self.assertFalse(allowed(self.org))
         self.org.until=self.today+timedelta(days=14)
         self.assertFalse(allowed(self.org,self.org.until))
+
+    def test_guest_and_password_on_one_router(self):
+        path='/desk/networks/'
+        self.client.post(path,dict(mode='hotspot',ssid='Guest'))
+        guest=self.org.networks.get(mode='hotspot')
+        detail=path+guest.key+'/'
+        self.assertEqual(self.client.post(detail,dict(action='own',label='Вход')).status_code,302)
+        router=guest.devices.get()
+        data=dict(mode='private',ssid='Team',passphrase='Private-demo',host=router.key)
+        self.assertEqual(self.client.post(path,data).status_code,302)
+        private=self.org.networks.get(mode='private')
+        self.assertEqual(private.host_id,router.pk)
+        self.assertEqual(private.devices.get(),router)
+        self.assertEqual(usage(self.org),dict(hotspots=1,protected=1,points=1,mesh=False,sms=0))
+        for plan in (self.trial,self.paid):
+            limits(self.org,plan)
+            for change in (dict(network='hotspot'),dict(network='private'),dict(point=True),dict(ap=True)):
+                with self.subTest(plan=plan.title,change=change),self.assertRaises(ValueError):
+                    limits(self.org,plan,**change)
+        self.assertContains(self.client.post(detail,dict(action='own',label='Зал')),'лимит точек')
+        self.assertEqual(usage(self.org)['points'],1)
+        bill=order(self.org,self.paid)
+        self.assertTrue(settle(bill.pk))
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.plan,self.paid)
+        self.assertEqual(usage(self.org)['points'],1)
 
     def test_trial_midnight_caps_sessions_and_quota(self):
         network=self.org.networks.create(label='Guest',ssid='Guest')

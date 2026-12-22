@@ -7,9 +7,12 @@ from .models import Network, Plan, Retention, Site, User, Visit
 class NetworkUITests(TestCase):
     def setUp(self):
         Retention.objects.create(pk=1)
-        Plan.objects.create(title='Base')
+        mesh=Plan.objects.create(title='Base',mesh=True,point_limit=5)
         self.owner=User.objects.create_user(username='owner')
         self.org=create_company(self.owner)
+        self.org.plan=mesh
+        self.org.until=None
+        self.org.save(update_fields=['plan','until'])
         self.client.force_login(self.owner)
         self.client.post('/desk/networks/',dict(label='Студия',ssid='Guest',mode='hotspot'))
         self.net=self.org.networks.get()

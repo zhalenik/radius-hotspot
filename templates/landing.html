@@ -23,6 +23,9 @@
 <span>Ст. 44 закона «О связи»</span><span aria-hidden="true">↓</span></a>
 <h1>Гостевой Wi-Fi<br><em>с учётом 126-ФЗ</em></h1>
 <p>Эфир помогает бизнесу соблюдать требования к идентификации гостей. Гость подтверждает номер звонком или по SMS. Эфир фиксирует устройство и время подключения.</p>
+<div class="provider-note">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19v-2m6 2v-6m6 6V9m6 10V5"/></svg>
+<span>Работает с любым провайдером, даже через мобильный интернет</span></div>
 <div class="hero-actions"><a class="action ink" href="/register/">Начать пользоваться <span aria-hidden="true">→</span></a>
 {% if subscription %}<a href="#plans" class="hero-price">{% if trial_available %}<strong>14 дней бесплатно</strong>{% endif %}от {{subscription.monthly|rub}} в месяц</a>{% endif %}</div>
 </div>
@@ -42,7 +45,7 @@
 <div class="how-visual">{% include 'marketing/diagram.html' %}</div>
 <div class="how-copy"><span class="overline">Как это работает</span>
 <h2>Одна точка<br>для ваших гостей</h2>
-<p>Хотспот — это точка Wi-Fi со страницей входа. Подключите хотспот роутер Эфир к основному роутеру в кафе, салоне, отеле или офисе. У гостей появится своя сеть, а пароль от рабочей останется у команды.</p>
+<p>Хотспот — это точка Wi-Fi со страницей входа. Подключите хотспот роутер Эфир к основному роутеру в кафе, салоне, отеле или офисе.</p>
 {% include 'marketing/law.html' %}
 <details class="law-note"><summary>Как запустить хотспот<i aria-hidden="true"></i></summary>{% include 'marketing/steps.html' %}</details></div>
 </section>
@@ -69,9 +72,11 @@
 </div></section>
 <section class="wrap branded">
 <div class="brand-copy"><span class="overline">После подключения</span><h2>Ваше предложение<br><em>на экране гостя</em></h2>
-<p>Покажите на странице «Вы вошли» то, что пригодится гостю прямо сейчас. В кофейне «Полдень» это скидка 20% на кофе к завтраку до полудня.</p>
+<p>Покажите на странице «Вы вошли» то, что пригодится гостю прямо сейчас.</p>
+<h3>Акции и скидки</h3>
 <p>В салоне можно предложить запись на следующий визит, в отеле — поздний выезд. Добавьте кнопку со ссылкой на ваш сайт или просто пожелайте гостю хорошего дня.</p>
 <div class="examples" role="group" aria-label="Скриншоты гостевых страниц">
+<span class="example-label">Пример:</span>
 {% for shot in phones %}<button type="button" class="phone" data-image="{{shot.id}}" aria-label="Увеличить — {{shot.title}}"><img src="/static/showcase/{{shot.id}}.webp?v={{ASSET_VERSION}}" loading="lazy" alt="{{shot.title}}" width="780" height="1520" hidden>{{shot.title}} <span aria-hidden="true">↗</span></button>{% endfor %}
 </div></div>
 <figure class="hero-art offer-art">
@@ -99,7 +104,7 @@
 </div></section>
 {% if products %}
 <section class="wrap gear" id="shop"><div class="gear-heading"><div><span class="overline">Магазин</span><h2>Хотспот роутер Эфир</h2></div>
-<p>Выберите подходящую модель. Подключите кабель и отсканируйте QR-код на наклейке.</p></div>
+<p>Выберите подходящую модель. Быстрый старт: настройка не требует специальных навыков, занимает несколько минут.</p></div>
 <div class="gear-grid">
 {% for p in products %}
 <article class="gear-item">
@@ -107,6 +112,7 @@
 {% if p.active_discount %}<b>−{{p.active_discount}}%</b>{% endif %}</div>
 <h3>{{p.title}}</h3>
 <ul>{% for s in p.highlights %}<li>{{s.text}}</li>{% endfor %}</ul>
+<div class="gear-ready">{% include 'marketing/tick.html' %}<span>Устройство предварительно настроено</span></div>
 <div class="gear-buy"><div>{% if p.active_discount %}<s>{{p.price|cash}}</s>{% endif %}<strong>{{p.current_price|cash}}</strong></div>
 {% if p.stock %}<button type="button" class="action ink" data-purchase="{{p.pk}}">В корзину</button>{% else %}<button disabled class="action">Нет в наличии</button>{% endif %}</div>
 {% if not p.stock and p.arrival %}<small>Поступление {{p.arrival|date:"j E Y"}}</small>{% endif %}

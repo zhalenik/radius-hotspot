@@ -7,7 +7,7 @@ from .business import create_company
 
 class MarketingTests(TestCase):
     def setUp(self):
-        self.plan=Plan.objects.get(title='Хотспот')
+        self.plan=Plan.objects.get(title='Базовый')
         self.free=Plan.objects.create(title='Старт')
         self.p=Product.objects.first()
         self.owner=User.objects.create_user(username='owner')
@@ -48,6 +48,31 @@ class MarketingTests(TestCase):
         self.assertEqual(self.client.get('/desk/store/photo/%s/'%hidden.pk).status_code,404)
         self.assertEqual(self.client.post('/desk/store/cart/',{'action':'add'}).status_code,302)
         self.assertFalse(Basket.objects.exists())
+
+    def test_landing_benefits_and_plan(self):
+        page=self.client.get('/')
+        for text in ('Работает с любым провайдером','мобильный интернет','Акции и скидки','Пример:',
+                     'Быстрый старт: настройка не требует специальных навыков, занимает несколько минут.'):
+            self.assertContains(page,text)
+        cards=re.findall(r'<article class="gear-item">(.*?)</article>',page.content.decode(),re.S)
+        self.assertTrue(cards)
+        for card in cards:
+            self.assertIn('Устройство предварительно настроено',card)
+        for old in ('У гостей появится своя сеть','В кофейне «Полдень» это скидка',
+                    'Подключите кабель и отсканируйте QR-код на наклейке.'):
+            self.assertNotContains(page,old)
+        self.client.force_login(self.owner)
+        for res in (page,self.client.get('/desk/')):
+            self.assertContains(res,'Тариф «Базовый»')
+            contents=res.content.decode()
+            summary=re.search(r'<ul class="price-features">(.*?)</ul>',contents,re.S).group(1)
+            self.assertEqual(re.findall(r'<li>(.*?)</li>',summary),
+                             ['Гостевые сети <b>1</b>','Защищённые сети <b>1</b>'])
+            law=re.search(r'<details class="law-note" id="law">(.*?)</details>',contents,re.S).group(1)
+            self.assertEqual(law.count('<p>'),2)
+            self.assertEqual(law.count('<a href='),3)
+            for ref in ('пунктом 2 статьи 44','пунктом 21','пунктом 28','на оператора связи.'):
+                self.assertIn(ref,law)
 
     def test_public_price_changes_and_stock(self):
         self.plan.monthly=48500
