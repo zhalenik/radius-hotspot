@@ -43,6 +43,9 @@ ol{padding-left:20px}li{margin:0 0 12px}#points{margin:24px 0 15px}
 #channels label.event small{align-self:center}
 @media(max-width:480px){#channels label.event{grid-template-columns:18px minmax(0,1fr)}#channels label.event small{grid-column:2}#channels label.event small:empty{display:none}}.plot .headline{gap:4px 16px}
 .guide{margin:0 0 20px;max-width:780px}.guide summary{color:#176556;font-weight:600}.guide li{line-height:1.55}.stack[hidden]{display:none}
+#devices [hidden]{display:none}#devices .link-choice{display:block;margin:10px 0}#devices .add-device{margin:12px 0}#devices #extend>summary{color:#165f50}#devices>a.event{margin:0;text-decoration:none;align-items:center}#devices>a.event b{color:#176556}#devices #extend p{margin:12px 0}#devices .tools button{flex:auto}
+#devices #wifi-hint,#devices #cable-hint{margin:0;line-height:1.5;font-size:14px}
+#devices #wifi-hint{background:#ffefd4;padding:11px 15px;border-radius:10px;color:#764309}
 .tile-label{font-size:15px;overflow-wrap:anywhere;font-weight:550;margin-top:3px}.panel details code{display:block;overflow-wrap:anywhere;margin:9px 0}
 main>.accountbar+.headline{margin-bottom:20px}
 .cards>.panel+.panel{margin-top:0}

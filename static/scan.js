@@ -35,9 +35,22 @@ async function scan(){
   }tick();
  }catch{hint.textContent='Камера недоступна. Выберите фото или введите код.'}
 }
+const apLink=document.querySelector('#ap-link');
+function syncLink(){
+ if(!apLink)return;
+ const wifi=apLink.value==='wifi';
+ document.querySelector('#cable-hint').hidden=wifi;
+ document.querySelector('#wifi-hint').hidden=!wifi;
+ for(const el of document.querySelectorAll('dialog input[name=link]'))el.value=apLink.value;
+ for(const el of document.querySelectorAll('[data-link-summary]'))el.textContent='Точка доступа · '+(wifi?'Wi-Fi':'Кабель');
+}
+if(apLink&&location.hash==='#extend')document.querySelector('#extend').open=true;
+apLink?.addEventListener('change',syncLink);
+window.addEventListener('pageshow',syncLink);
+syncLink();
 for(const btn of document.querySelectorAll('[data-open]'))btn.onclick=()=>{
- const dialog=document.getElementById(btn.dataset.open);dialog.showModal();
- if(dialog===scanner)scan();
+ syncLink();const dialog=document.getElementById(btn.dataset.open);dialog.showModal();
+ if(dialog===scanner&&!bind.elements.code.value)scan();
 };
 for(const btn of document.querySelectorAll('dialog .close'))btn.onclick=()=>btn.closest('dialog').close();
 scanner?.addEventListener('close',stop);
@@ -65,5 +78,8 @@ if(/^#[\w-]{20,64}$/.test(location.hash)){
 }
 const saved=sessionStorage.getItem('efir-key');
 if(saved&&bind){
- scanner.showModal();bind.elements.code.value=saved;hint.textContent='Проверьте сеть и подтвердите привязку.';sessionStorage.removeItem('efir-key');
+ bind.elements.code.value=saved;hint.textContent='Проверьте сеть и подтвердите привязку.';
+ if(apLink){document.querySelector('#extend').open=true;document.querySelector('#devices').scrollIntoView();document.querySelector('[data-open=scan]').textContent='Привязать по коду';}
+ else scanner.showModal();
+ sessionStorage.removeItem('efir-key');
 }

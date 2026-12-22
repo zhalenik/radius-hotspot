@@ -27,28 +27,6 @@ def peers(request):
 def q(value):
     return '"'+''.join('\\%02X'%b for b in value.encode())+'"'
 
-def trunk():
-    return """# Existing Efir hotspot only. Prepare the guest bridge for the wireless link.
-:if ([:len [/interface bridge find name=efir-lan]] > 0) do={ :error "Already configured" }
-:if ([:len [/ip hotspot find name=efir interface=wlan1]] != 1) do={ :error "Check the Efir gateway" }
-:if ([:len [/ip hotspot active find]] > 0) do={ :error "Wait for guests to disconnect" }
-/interface wireless disable wlan1
-/interface bridge add name=efir-lan protocol-mode=rstp
-/interface vlan add name=efir-vlan interface=bridge vlan-id=184
-/interface bridge port add bridge=efir-lan interface=efir-vlan horizon=184
-/ip firewall filter set [find comment="efir inbound"] out-interface=efir-lan
-/ip firewall filter set [find comment="efir portal replies"] out-interface=efir-lan
-/ip firewall filter set [find comment="efir restrict"] in-interface=efir-lan
-/ip firewall filter set [find comment="efir guard"] in-interface=efir-lan
-/ip firewall filter set [find comment="efir dhcp"] in-interface=efir-lan
-/ip firewall nat set [find comment="efir tls" chain=pre-hotspot] in-interface=efir-lan
-/ip address set [find interface=wlan1] interface=efir-lan
-/ip dhcp-server set [find interface=wlan1] interface=efir-lan
-/ip hotspot set [find name=efir] interface=efir-lan
-/interface bridge port add bridge=efir-lan interface=wlan1
-/interface wireless enable wlan1
-"""
-
 def wifi_update(s):
     from .operations import validate_ssid
     wifi='efir-ap' if s.wireless_link else s.radio_name
@@ -62,6 +40,21 @@ def wifi_update(s):
         lines.append('/interface wireless security-profiles set [find name=efir-private] wpa2-pre-shared-key='+q(key))
     lines.append(f'/interface wireless set [find name={wifi}] ssid={q(validate_ssid(net.ssid))}')
     return '\r\n'.join(lines)+'\r\n'
+
+def portal_files(s):
+    html=(settings.BASE_DIR/'deploy/login.html').read_text(encoding='utf-8').replace('__HOST__',settings.PUBLIC_HOST).replace('__SITE__',s.key)
+    redirect='<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=$(link-login)"><a href="$(link-login)">Wi-Fi</a>'
+    pages={'login':html,**dict.fromkeys(('redirect','rlogin','error','logout'),redirect),
+           **dict.fromkeys(('alogin','status'),redirect.replace('$(link-login)','https://'+settings.PUBLIC_HOST+'/welcome/'))}
+    lines=['{',':local folder "efir"',':if ([:len [/file find name="flash"]] > 0) do={ :set folder "flash/efir" }',
+           ':if ([:len [/file find name=$folder]] > 0) do={ :error "Efir files already installed" }',
+           '/file add name=$folder type=directory']
+    for name,value in pages.items():
+        lines.append(':local page'+name+' ""')
+        for i in range(0,len(value),400):
+            lines.append(f':set page{name} ($page{name} . {q(value[i:i+400])})')
+        lines.append(f'/file add name=($folder . "/{name}.html") type=file contents=$page{name}')
+    return '\n'.join(lines+['}',''])
 
 def config(s):
     k=material(s)
@@ -79,7 +72,7 @@ def config(s):
     wan=s.uplink
     wifi=s.radio_name
     if not re.fullmatch('ether[1-9][0-9]?',wan) or not re.fullmatch('wlan[12]',wifi):raise ValueError('Проверьте интерфейсы.')
-    standard=getattr(s,'universal',False)
+    standard=s.universal
     is_ap=s.role=='ap' and not standard
     private=bool(not standard and s.network_id and s.network.mode=='private')
     target=s.network.ssid if s.network_id and not standard else 'Efir-'+s.nas[-3:]
@@ -99,7 +92,7 @@ def config(s):
 :if ([:len [/ip firewall filter find]] = 0) do={{ :error "Default firewall required" }}
 :if ([:len [/ip hotspot find]] > 0) do={{ :error "Use a clean router" }}
 :if ([:len [/interface bridge find name=bridge]] != 1) do={{ :error "Default LAN bridge required" }}
-{preflight}/interface wireless disable {wifi}
+{preflight}{portal_files(s) if standard or not private and not is_ap else ''}/interface wireless disable {wifi}
 /interface bridge port remove [find interface={wifi}]
 /system identity set name={q(s.nas)}
 /interface wireguard add name=efir-wg mtu=1380 private-key="{k['private']}"
@@ -144,6 +137,7 @@ def config(s):
 /ip firewall nat add chain=srcnat out-interface=efir-wg src-address=10.5.50.0/24 action=masquerade
 /ip hotspot walled-garden ip add dst-address=10.245.91.1 protocol=tcp dst-port=443 action=accept
 /ip hotspot profile add name=efir hotspot-address=10.5.50.1 html-directory=efir login-by=http-pap,mac mac-auth-mode=mac-as-username mac-auth-password="{auth}" use-radius=yes radius-accounting=yes radius-interim-update=1m
+:if ([:len [/file find name="flash"]] > 0) do={{ /ip hotspot profile set [find name=efir] html-directory=flash/efir }}
 /ip hotspot add name=efir profile=efir address-pool=none interface=efir-lan disabled={off}
 /radius add service=hotspot address=10.245.91.1 src-address={addr} secret="{rad}" require-message-auth=yes-for-request-resp timeout=3500ms comment=efir{pending}""")
         for cidr in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','169.254.0.0/16'):
@@ -161,62 +155,34 @@ def config(s):
 /ip address disable [find interface=bridge address="192.168.88.1/24"]\r
 /interface vlan set [find name=efir-vlan] comment="efir prepared"\r
 """
-    if s.wireless_link:
-        from .backhaul import satellite
-        return satellite(s,script)
     return script
 
-def package(s):
+def instructions(s):
+    if not s.network_id:
+        connect='Передайте точку с её наклейкой. После подключения кабеля откройте нужную сеть в Эфире, нажмите «Привязать» и отсканируйте наклейку.'
+    elif s.role=='gateway':
+        connect=f'Маршрутизатор уже привязан. Подключите кабель интернета к порту {s.uplink}.'
+    else:
+        connect=f'Точка уже привязана. Соедините порт {s.uplink} точки со свободным LAN-портом маршрутизатора {s.network.profile.nas}.'
+        if s.wireless_link:
+            connect+=' Когда в карточке появится «Можно отключить кабель», выньте его. Оставьте точку в зоне уверенного приёма. Связь по Wi-Fi снижает скорость.'
+    return f"""# Эфир · {s.nas}
+Скачайте WinBox с https://mikrotik.com/download/winbox
+{INSTALL}
+{connect}
+Статус устройства — https://{settings.PUBLIC_HOST}/desk/devices/{s.key}/
+"""
+
+INSTALL="""1. Включите новый MikroTik с заводскими настройками. Соедините компьютер кабелем с портом 2. Нужен RouterOS 7.16+ с пакетом wireless.
+2. В WinBox откройте Neighbors, выберите устройство по MAC-адресу и нажмите Connect. Установите свой пароль. Сохраните резервную копию в Files → Backup.
+3. Перенесите efir.rsc в Files. Откройте New Terminal, вставьте /import file-name=efir.rsc и нажмите Enter. Дождитесь окончания установки. При ошибке остановитесь и обратитесь в поддержку.
+4. Удалите efir.rsc из Files. Файл содержит ключи доступа. Не пересылайте его и не устанавливайте повторно."""
+
+def package(s,raw=False):
+    script=config(s)
+    if raw:return script.encode('utf-8')
     output=io.BytesIO()
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
-        z.writestr('efir.rsc',config(s))
-        if s.wireless_link:
-            from .backhaul import router_link
-            z.writestr('router-link.rsc',router_link(s,os.environ.get('EFIR_WG_ENDPOINT','')))
-            if not s.network.profile.material:z.writestr('router-bridge.rsc',trunk())
-        if s.universal or s.role=='gateway' and (not s.network_id or s.network.mode=='hotspot'):
-            html=(settings.BASE_DIR/'deploy/login.html').read_text(encoding='utf-8').replace('__HOST__',settings.PUBLIC_HOST).replace('__SITE__',s.key)
-            z.writestr('efir/login.html',html)
-            redirect='<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=$(link-login)"><a href="$(link-login)">Wi-Fi</a>'
-            for name in ('redirect','rlogin','error','logout'):z.writestr('efir/'+name+'.html',redirect)
-            for name in ('alogin','status'):z.writestr('efir/'+name+'.html',redirect.replace('$(link-login)','https://'+settings.PUBLIC_HOST+'/welcome/'))
+        z.writestr('efir.rsc',script)
         z.writestr('README.md',instructions(s))
     return output.getvalue()
-
-def instructions(s):
-    if s.wireless_link:
-        return f"""# Точка доступа {s.nas} · соединение по Wi-Fi
-Нужны два MikroTik с пакетом wireless и общим диапазоном 802.11. Расположите точку в зоне уверенного приёма основного Wi-Fi. Радиоканал общий, поэтому скорость может снизиться. Подключать кабель между устройствами не нужно.
-1. Подключайтесь к каждому устройству по его LAN через WinBox https://mikrotik.com/download/winbox. Задайте пароль, сохраните резервные копии обоих устройств. Работайте при отсутствии гостей.
-2. На маршрутизаторе {s.network.profile.nas} нужен мост efir-lan. Если его нет, проверьте наличие файла router-bridge.rsc и примените его первым. Он переносит работающий хотспот с wlan1 на мост. Этот шаг прерывает гостевые подключения. Если мост уже есть, пропустите этот файл.
-3. На том же маршрутизаторе примените router-link.rsc один раз. Он создаст служебную сеть WPA2 и канал EoIP до точки доступа. Проверьте, что подсеть из комментария в начале файла свободна.
-4. На новой точке доступа со стандартной конфигурацией выполните efir.rsc. Скрипт изменит Wi-Fi, отключит IPv6 и DHCP-клиент на {s.uplink}. Управление пойдёт через основной маршрутизатор. Доступ через LAN останется для обслуживания.
-5. Для каждого файла сначала загрузите его в Files, затем в New Terminal выполните /import file-name=efir.rsc verbose=yes dry-run с именем нужного файла. Если ошибок нет, выполните /import file-name=efir.rsc с тем же именем. Удалите файлы после применения. Они содержат ключи доступа.
-6. Проверьте появление {s.nas} в кабинете и выдачу адреса клиенту от основного маршрутизатора. При ошибке восстановите резервные копии через WinBox.
-"""
-    if not s.network_id:
-        connect='Для установки первого устройства подключите ether1 к интернету. Для дополнительной точки соедините ether1 с LAN-портом маршрутизатора этой сети. В разделе «Сети» выберите сеть, нажмите «Привязать» и отсканируйте наклейку. Первое устройство станет маршрутизатором, последующие — точками доступа.'
-    elif s.role=='ap':
-        connect=f'Соедините ether1 с LAN-портом маршрутизатора {s.network.profile.nas}. Привязка уже выполнена. Дождитесь применения настроек сети.'
-    else:
-        connect='Подключите ether1 к интернету. Маршрутизатор уже привязан к сети.'
-    if s.role=='ap' or not s.network_id:
-        connect+=' При прямом соединении настройка портов автоматическая. Если между устройствами стоит управляемый коммутатор, разрешите VLAN 184 с тегом и DHCP без тега на соединительных портах.'
-    text=f"""# Эфир · {s.nas}
-Сохраните архив в закрытом месте. В файле могут быть ключи устройства.
-WinBox https://mikrotik.com/download/winbox
-RouterOS https://mikrotik.com/download
-Инструкция https://manual.mikrotik.com/docs/cli-reference/import/
-
-Нужен отдельный MikroTik с RouterOS 7.16+, пакетом wireless, стандартным bridge и DHCP-клиентом на ether1. Не импортируйте поверх действующей конфигурации. Войдите по кабелю из LAN в WinBox по MAC-адресу, смените заводской пароль и сохраните резервную копию. Проверьте выход в интернет, DNS и UDP 51821. Распакуйте архив. Если есть каталог efir, загрузите его целиком через Files в корень устройства. Если доступна постоянная память flash, разместите каталог в flash и измените html-directory на flash/efir в скрипте до импорта.
-Загрузите efir.rsc в Files. Откройте New Terminal.
-Проверка — /import file-name=efir.rsc verbose=yes dry-run
-Не публикуйте вывод проверки, он содержит секреты.
-Импорт при успешной проверке — /import file-name=efir.rsc
-Удалите файл efir.rsc с роутера после успешного импорта.
-{connect}
-Проверьте связь в https://{settings.PUBLIC_HOST}/desk/devices/{s.key}/ через две минуты. При ошибке восстановите сохранённую конфигурацию. Не импортируйте файл повторно.
-"""
-    if s.universal:
-        text+=f'После импорта служебный адрес LAN изменится на 10.223.{s.tunnel.split(".")[-1]}.1/24. До привязки и в режиме точки доступа используйте WinBox по MAC. В режиме маршрутизатора обновите аренду DHCP на компьютере.\n'
-    return text.replace('ether1',s.uplink)

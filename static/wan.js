@@ -27,4 +27,7 @@
  form.addEventListener('change',refresh);
  form.addEventListener('invalid',e=>{if(wan?.contains(e.target))wan.open=true},true);
  refresh();
+ if(document.querySelector('[data-progress]'))setInterval(()=>{
+  if(!document.hidden&&save.hidden&&!form.contains(document.activeElement)&&!wan?.open)location.reload();
+ },10000);
 })();

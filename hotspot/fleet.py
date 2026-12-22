@@ -39,7 +39,8 @@ def create_network(request):
     mode=p.get('mode')
     if mode not in ('private','hotspot'):raise ValueError('Проверьте тип сети.')
     limits(org,network=mode)
-    net=Network.objects.create(company=org,mode=mode,label=label(p),ssid=validate_ssid(p.get('ssid','')),
+    ssid=validate_ssid(p.get('ssid',''))
+    net=Network.objects.create(company=org,mode=mode,label=label(p) if p.get('label','').strip() else ssid,ssid=ssid,
         passphrase=password(p) if mode=='private' else None)
     if mode=='private' and p.get('host'):
         bind_radio(org,net,p['host'])
@@ -132,16 +133,16 @@ def attach(request,network):
             raise ValueError('Этот маршрутизатор поддерживает только гостевую сеть. Выберите другое устройство.')
         if point.material and point.setup_ready and not point.universal and point.role!=('ap' if ap else 'gateway'):
             raise ValueError('Роль подготовленной точки не совпадает. Выберите подходящую сеть.')
-    elif p.get('action')=='own':point=inventory(label(p))
+    elif p.get('action')=='own':
+        point=inventory(label(p) if p.get('label','').strip() else '')
+        if not point.label:point.label=point.nas
     else:raise ValueError('Выберите способ подключения.')
     if point.material and not point.setup_ready:
-        if p.get('action')=='claim':point.universal=True
-        point.uplink=p.get('uplink','ether1')
-        point.radio_name=p.get('radio','wlan1')
-        if not re.fullmatch('ether[1-9]',point.uplink) or point.radio_name not in ('wlan1','wlan2'):raise ValueError('Проверьте интерфейсы.')
+        point.universal=True
+        point.uplink='ether1'
+        point.radio_name='wlan1'
     if ap and p.get('link')=='wifi':
-        if point.setup_ready:raise ValueError('Для беспроводного соединения нужна новая конфигурация точки.')
-        point.universal=False
+        if not point.universal or not point.material:raise ValueError('Эта точка поддерживает подключение по кабелю.')
         point.wireless_link=True
     if not ap:
         # Keep the actual gateway key (including preprinted hardware IDs). Move all profile settings.
@@ -177,7 +178,6 @@ def network_view(request,key=None):
                 return redirect('/desk/networks/')
             if request.POST.get('action') in ('claim','own'):
                 obj=attach(request,net)
-                messages.success(request,'Точка привязана.')
                 return redirect('/desk/devices/'+obj.key+('/setup/' if not obj.setup_ready else '/'))
             save_network(request,net)
             messages.success(request,'Параметры сети сохранены. Подключённые точки получат изменения автоматически.')
@@ -261,9 +261,9 @@ def download(request,key):
     if not s.network_id and not request.user.is_superuser:raise PermissionDenied
     if not s.material:raise PermissionDenied
     if s.network_id:limits(s.network.company)
-    if not s.setup_ready and (not s.network_id or s.role=='ap' and not s.wireless_link):
-        s.universal=True
-    try:content=package(s)
+    if not s.setup_ready:s.universal=True
+    raw=request.POST.get('format')=='rsc'
+    try:content=package(s,raw=raw)
     except ValueError as exc:
         messages.error(request,str(exc))
         return redirect('/desk/devices/'+s.key+'/setup/')
@@ -271,6 +271,7 @@ def download(request,key):
     s.save(update_fields=['setup_ready','universal'])
     if s.universal and s.network_id and not s.role_ready and not Task.objects.filter(site=s,action='provision',completed=None).exists():
         Task.objects.create(site=s,action='provision')
+    if raw:return HttpResponse(content,content_type='application/octet-stream',headers={'Content-Disposition':'attachment; filename="efir.rsc"'})
     return HttpResponse(content,content_type='application/zip',headers={'Content-Disposition':'attachment; filename="efir-'+s.key+'.zip"'})
 
 EVENTS={'offline':'Точка недоступна','online':'Связь восстановлена','guard':'Сторож обнаружил частые входы','limit':'Пакет SMS исчерпан'}

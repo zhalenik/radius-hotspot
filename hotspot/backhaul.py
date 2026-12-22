@@ -1,61 +1,127 @@
-"""One private wireless upstream per satellite; carry client Ethernet to the gateway."""
-import ipaddress,re
-from .provision import q,material
+"""Provision the radio link while the new AP is still managed over its cable."""
+import ipaddress
+import time
 from .access import digest
+from .operations import rows
+from .provision import material
+from .roles import Waiting,one,update,WIFI,PORT,ADDRESS,VLAN,FILTER,NAT
+from .shared import SEC,V6,invoke
 
-def link(s):
-    if s.role!='ap' or not s.network_id or not s.wireless_link:raise ValueError('Нужна точка доступа в сети.')
-    slot=int(ipaddress.ip_address(s.tunnel))%256
-    name='efir-link-'+str(slot)
-    secret=digest('wireless',s.key,material(s)['control'])[:40]
-    return name,secret,slot,'10.222.'+str(slot)+'.'
+EOIP='/interface/eoip'
+ROUTE='/ip/route'
+NO_SIGNAL='Поставьте точку ближе к маршрутизатору и оставьте кабель подключённым. Эфир повторит настройку.'
+UNSUPPORTED='Не удалось соединить устройства по Wi-Fi. Подключите точку по кабелю.'
+CONFLICT='Эти настройки уже заняты. Обратитесь в поддержку.'
 
-def profile(name,password):
-    return f'/interface wireless security-profiles add name={name} mode=dynamic-keys authentication-types=wpa2-psk unicast-ciphers=aes-ccm group-ciphers=aes-ccm wpa2-pre-shared-key={q(password)}'
+def slot(site):
+    return int(ipaddress.IPv4Address(site.tunnel))%256
 
-def tunnel(slot,local,remote):
-    return f"""/interface eoip add name=efir-eoip-{slot} local-address={local} remote-address={remote} tunnel-id={1800+slot} mtu=1500 allow-fast-path=no
-/interface bridge port add bridge=efir-lan interface=efir-eoip-{slot} horizon=184"""
+def linked(api,site):
+    group=slot(site)
+    for path,name in [(WIFI,site.radio_name),(EOIP,f'efir-eoip-{group}')]:
+        found=rows(api,path,'running,disabled',name=name)
+        if len(found)!=1 or not found[0].get('running') or found[0].get('disabled'):return False
+    return True
 
-def router_link(s,endpoint):
-    gateway=s.network.profile
-    name,password,slot,base=link(s)
-    if not gateway or gateway.virtual or not re.fullmatch('wlan[12]',gateway.radio_name) or not re.fullmatch('ether[1-9][0-9]?',gateway.uplink):raise ValueError('Проверьте маршрутизатор.')
-    endpoint=str(ipaddress.IPv4Address(endpoint))
-    return f"""# Install only on the gateway, once. Check that {base}0/30 is unused.
-:if ([/system identity get name] != {q(gateway.nas)}) do={{ :error "Wrong router" }}
-:if ([:len [/interface bridge find name=efir-lan]] != 1) do={{ :error "Gateway bridge required" }}
-:if ([:len [/interface find name={name}]] > 0) do={{ :error "Already installed" }}
-{profile(name,password)}
-/interface wireless add name={name} master-interface={gateway.radio_name} ssid={name} mode=ap-bridge security-profile={name} wps-mode=disabled default-forwarding=no disabled=yes
-/ip address add address={base}1/30 interface={name}
-/ip firewall filter add chain=input in-interface={name} action=drop place-before=0
-/ip firewall filter add chain=input in-interface={name} protocol=gre src-address={base}2 dst-address={base}1 action=accept place-before=0
-/ip firewall filter add chain=forward in-interface={name} action=drop place-before=0
-/ip firewall filter add chain=forward in-interface={name} src-address={base}2 dst-address={endpoint} protocol=udp dst-port=51821 out-interface={gateway.uplink} action=accept place-before=0
-/ip firewall filter add chain=forward out-interface={name} connection-state=new,invalid,untracked action=drop place-before=0
-/ip firewall nat add chain=srcnat src-address={base}2 dst-address={endpoint} out-interface={gateway.uplink} action=masquerade
-/ipv6 firewall filter add chain=input in-interface={name} action=drop
-/ipv6 firewall filter add chain=forward in-interface={name} action=drop
-{tunnel(slot,base+'1',base+'2')}
-/interface wireless enable [find name={name}]
-""".replace('\n','\r\n')
+class Side:
+    def __init__(self,api,site,main,network):
+        self.api=api
+        self.slot=slot(site)
+        self.name=f'efir-link-{self.slot}'
+        self.tag=f'{self.name}/{site.key[:10]}/'
+        self.tunnel=f'efir-eoip-{self.slot}'
+        self.wifi=main.radio_name if main else site.radio_name
+        self.iface=self.name if main else self.wifi
+        self.local=str(network[1 if main else 2])
+        self.peer=str(network[2 if main else 1])
+        self.master=one(api,WIFI,'.id,mode,disabled,wireless-protocol,band',name=self.wifi)
+        if main and (self.master.get('disabled') or self.master.get('mode')!='ap-bridge' or
+                     self.master.get('wireless-protocol') not in ('802.11','any')):raise Waiting(UNSUPPORTED)
+        self.existing={}
+        for path in (SEC,WIFI,ADDRESS,EOIP,PORT,ROUTE,FILTER,NAT,V6):
+            for row in rows(api,path,'.id,comment,dynamic,name,interface,address,dst-address,tunnel-id,disabled'):
+                if row.get('dynamic'):continue
+                label=row.get('comment','')
+                if label.startswith(self.tag):
+                    self.existing[path,label]=row
+                    continue
+                if path in (SEC,WIFI,EOIP) and row.get('name') in (self.name,self.tunnel,'efir-ap' if not main else self.name):
+                    raise Waiting(CONFLICT)
+                if path==EOIP and str(row.get('tunnel-id'))==str(1800+self.slot):raise Waiting(CONFLICT)
+                if path==ADDRESS and row.get('address') and network.overlaps(ipaddress.ip_network(row['address'],strict=False)):
+                    raise Waiting(CONFLICT)
+                if path==ROUTE and row.get('dst-address') not in (None,'0.0.0.0/0') and network.overlaps(ipaddress.ip_network(row['dst-address'],strict=False)):
+                    raise Waiting(CONFLICT)
 
-def satellite(s,config):
-    name,password,slot,base=link(s)
-    radio=s.radio_name
-    # Keep a local LAN for WinBox, replace the tagged wired uplink and client radio only.
-    lines=[line for line in config.splitlines() if not line.startswith(('/interface vlan add','/interface bridge port add',':if ([:len [/ip dhcp-client'))]
-    public=lines.pop().replace(f'/interface wireless set {radio}',f'/interface wireless add name=efir-ap master-interface={radio}').replace(' frequency=auto','')
-    lines.extend([profile(name,password),f"""/ip dhcp-client disable [find interface={s.uplink}]
-/interface wireless set {radio} mode=station ssid={name} security-profile={name} wireless-protocol=802.11 frequency=auto wps-mode=disabled disabled=no
-/ip address add address={base}2/30 interface={radio}
-/ip route add dst-address=0.0.0.0/0 gateway={base}1
-/ip firewall filter add chain=input in-interface={radio} action=drop place-before=0
-/ip firewall filter add chain=input in-interface={radio} protocol=gre src-address={base}1 dst-address={base}2 action=accept place-before=0
-/ip firewall filter add chain=input in-interface={radio} protocol=udp connection-state=established,related action=accept place-before=0
-/ip firewall filter add chain=forward in-interface={radio} action=drop place-before=0
-{tunnel(slot,base+'2',base+'1')}
-{public}
-/interface bridge port add bridge=efir-lan interface=efir-ap"""])
-    return '\r\n'.join('\n'.join(lines).splitlines())+'\r\n'
+    def add(self,path,suffix,**args):
+        label=self.tag+suffix
+        item=self.existing.get((path,label))
+        if item:
+            if args.get('name') and args['name']!=item.get('name'):raise Waiting(CONFLICT)
+            if path==SEC:invoke(self.api,path+'/set',**{'.id':item['.id'],'wpa2-pre-shared-key':args['wpa2_pre_shared_key']})
+            return
+        invoke(self.api,path+'/add',comment=label,**args)
+
+    def protect(self,main,endpoint):
+        for path in (FILTER,V6):
+            first=next((r['.id'] for r in rows(self.api,path,'.id,dynamic,comment')
+                        if not r.get('dynamic') and not r.get('comment','').startswith(self.tag)),None)
+            if not first and path==FILTER:raise Waiting(UNSUPPORTED)
+            anchor={'place_before':first} if first else {}
+            def rule(tag,chain,action='drop',**args):
+                self.add(path,tag,chain=chain,action=action,**anchor,**args)
+            if path==FILTER:
+                rule('tunnel','input','accept',protocol='gre',src_address=self.peer,dst_address=self.local,in_interface=self.iface)
+                if main:
+                    rule('control','forward','accept',src_address=self.peer,dst_address=endpoint,
+                         protocol='udp',dst_port=51821,out_interface=main.uplink,in_interface=self.iface)
+                else:
+                    rule('reply','input','accept',in_interface=self.iface,protocol='udp',src_address=endpoint,
+                         src_port=51821,connection_state='established,related')
+            for chain in ('input','forward'):rule(chain,chain,in_interface=self.iface)
+            rule('isolate','forward',out_interface=self.iface,connection_state='new,invalid,untracked')
+        if main:
+            self.add(NAT,'nat',chain='srcnat',src_address=self.peer,dst_address=endpoint,out_interface=main.uplink,action='masquerade')
+        else:
+            # DHCP on the cable remains the preferred recovery path while plugged in.
+            self.add(ROUTE,'backup',dst_address='0.0.0.0/0',gateway=self.peer,distance=10)
+        self.add(ADDRESS,'addr',interface=self.iface,address=self.local+'/30')
+        self.add(EOIP,'eoip',name=self.tunnel,local_address=self.local,remote_address=self.peer,
+                 tunnel_id=1800+self.slot,mtu=1500,keepalive='5s,3',allow_fast_path='no')
+        self.add(PORT,'port',bridge='efir-lan',interface=self.tunnel,horizon=184)
+
+def prepare(api,root,site):
+    main=site.network.profile
+    if not site.wireless_link or site.role!='ap' or main.pk==site.pk or not site.universal:raise Waiting(UNSUPPORTED)
+    if not one(api,VLAN,'disabled',name='efir-vlan').get('disabled'):raise Waiting(UNSUPPORTED)
+    peer=one(api,'/interface/wireguard/peers','endpoint-address,endpoint-port',interface='efir-wg')
+    if str(peer.get('endpoint-port'))!='51821':raise Waiting(UNSUPPORTED)
+    endpoint=str(ipaddress.IPv4Address(peer['endpoint-address']))
+    network=ipaddress.ip_network(f'10.222.{slot(site)}.0/30')
+    gateway=Side(root,site,main,network)
+    satellite=Side(api,site,None,network)
+    bands=[side.master.get('band','')[:1] for side in (gateway,satellite)]
+    if all(bands) and bands[0]!=bands[1]:raise Waiting(UNSUPPORTED)
+    password=digest('wireless',site.key,material(site)['control'])[:40]
+    for side in (gateway,satellite):
+        side.add(SEC,'key',name=side.name,mode='dynamic-keys',authentication_types='wpa2-psk',
+                 unicast_ciphers='aes-ccm',group_ciphers='aes-ccm',wpa2_pre_shared_key=password)
+    gateway.add(WIFI,'ap',name=gateway.name,master_interface=gateway.wifi,mode='ap-bridge',ssid=gateway.name,
+                security_profile=gateway.name,default_forwarding='no',wps_mode='disabled',disabled='yes',hide_ssid='yes')
+    gateway.protect(main,endpoint)
+    upstream=one(root,WIFI,'.id,disabled',name=gateway.name)
+    if upstream.get('disabled'):update(root,WIFI,upstream,disabled='no')
+    for port in rows(api,PORT,'.id,bridge',interface=satellite.wifi):
+        if port.get('bridge')!='efir-lan':raise Waiting(CONFLICT)
+        list(api(PORT+'/remove',**{'.id':port['.id']}))
+    satellite.protect(None,endpoint)
+    update(api,WIFI,satellite.master,mode='station',ssid=satellite.name,frequency='auto',disabled='no',
+           **{'wireless-protocol':'802.11','wps-mode':'disabled','security-profile':satellite.name})
+    for i in range(18):
+        if linked(api,site) and one(root,EOIP,'running',name=gateway.tunnel).get('running'):break
+        time.sleep(2)
+    else:raise Waiting(NO_SIGNAL)
+    satellite.add(WIFI,'ap',name='efir-ap',master_interface=satellite.wifi,mode='ap-bridge',disabled='yes',
+                  ssid=site.network.ssid,default_forwarding='no',wps_mode='disabled',security_profile='efir-open')
+    satellite.add(PORT,'clients',bridge='efir-lan',interface='efir-ap')
+    if not linked(api,site):raise Waiting(NO_SIGNAL)

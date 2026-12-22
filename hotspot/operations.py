@@ -15,13 +15,16 @@ def configured(site):
         return ip in ipaddress.ip_network('10.245.91.0/24') and 3<=ip.packed[-1]<=253
     return bool(site.tunnel and site.tunnel==os.getenv('ROUTER_ADDRESS') and site.nas==os.getenv('ROUTER_ID') and os.getenv('ROUTER_PASSWORD'))
 
-def connect(site,timeout=5):
+def connect(site,timeout=5,*,command_timeout=None):
     import librouteros
     if not configured(site):raise ValueError('Не настроено управление точкой.')
     if site.material:
         from .provision import material
-        return librouteros.connect(site.tunnel,'efir-control',material(site)['control'],timeout=timeout,encoding='UTF-8')
-    return librouteros.connect(site.tunnel,os.environ['ROUTER_USER'],os.environ['ROUTER_PASSWORD'],timeout=timeout,encoding='UTF-8')
+        user,password='efir-control',material(site)['control']
+    else:user,password=os.environ['ROUTER_USER'],os.environ['ROUTER_PASSWORD']
+    api=librouteros.connect(site.tunnel,user,password,timeout=timeout,encoding='UTF-8')
+    if command_timeout:api.protocol.transport.sock.settimeout(command_timeout)
+    return api
 
 def rows(api,path,columns,**filters):
     return list(api.rawCmd(path+'/print','=.proplist='+columns,*['?'+k+'='+str(v) for k,v in filters.items()]))
@@ -66,6 +69,24 @@ def extra_event(site,event):
         if event in net.events and net.profile.notify_email and not Task.objects.filter(site=site,action='notice',value=value,created__gt=timezone.now()-timedelta(minutes=15)).exists():
             Task.objects.create(site=site,action='notice',value=value)
 
+def read_hardware(api,site,state):
+    now=timezone.now()
+    if site.connected and site.hardware_checked and (site.hardware or site.hardware_checked>now-timedelta(minutes=10)):
+        return
+    parts=[]
+    for path,field in [('/system/resource','board-name'),('/system/routerboard','model')]:
+        try:
+            row=next(iter(rows(api,path,field)),{})
+            value=' '.join(str(row.get(field) or '').split())[:86]
+        except Exception:
+            # Some RouterOS platforms have no RouterBOARD menu.
+            value=''
+        if value and value.casefold() not in ('unknown','n/a','none','false') and value.casefold() not in [p.casefold() for p in parts]:
+            parts.append(value)
+    state['hardware_checked']=now
+    if parts and not (len(parts)==1 and site.hardware.endswith(')') and (site.hardware.startswith(parts[0]+' (') or site.hardware.endswith('('+parts[0]+')'))):
+        state['hardware']=parts[0]+(f' ({parts[1]})' if len(parts)>1 else '')
+
 def check(site):
     state=dict(reachable=False,internet=False,wifi_ready=False)
     try:
@@ -73,7 +94,7 @@ def check(site):
             wifi=radio(api,site)
             if site.universal and site.role_ready and not wifi:
                 # A factory archive may have been imported again after a device replacement.
-                if rows(api,'/interface/vlan','disabled',name='efir-vlan')==[{'disabled':True}]:
+                if (not site.wireless_link or not radio(api,site,True)) and rows(api,'/interface/vlan','disabled',name='efir-vlan')==[{'disabled':True}]:
                     Site.objects.filter(pk=site.pk).update(role_ready=False,wifi_ready=False)
                     Task.objects.get_or_create(site=site,action='provision',completed=None)
                     return
@@ -86,12 +107,17 @@ def check(site):
             state.update(reachable=True,wifi_ready=bool(wifi and (site.role=='ap' or (site.network_id and site.network.mode=='private') or any(not r.get('disabled') and not r.get('invalid') for r in hs))))
             if site.universal and not site.role_ready:state['wifi_ready']=False
             if wifi:state['wifi_name']=wifi['ssid']
-            if site.wireless_link:state['internet']=site.network.profile.online
+            if site.wireless_link:
+                from .backhaul import linked
+                if site.universal:state['cable_attached']=any(r.get('running') for r in rows(api,'/interface/ethernet','running',name=site.uplink))
+                state['wifi_ready']=bool(state['wifi_ready'] and linked(api,site))
+                state['internet']=site.network.profile.online
             for addr in (() if site.wireless_link else ('1.1.1.1','8.8.8.8')):
                 if any(r.get('received') for r in list(api('/ping',address=addr,count=1))):
                     state['internet']=True
                     break
             if site.role=='gateway' and not site.lifetime():disconnect(api,site)
+            read_hardware(api,site,state)
     except Exception:pass
     up=all(state[k] for k in ('reachable','internet','wifi_ready'))
     if not up and site.online and site.seen>timezone.now()-timedelta(seconds=100):return

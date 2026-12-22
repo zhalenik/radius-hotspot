@@ -3,17 +3,21 @@
 <a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>
 <div class="headline device-heading"><h1>{{s.nas}}</h1>{% if s.label != s.nas %}<span>{{s.label}}</span>{% endif %}</div>
 <section class="panel equipment">
-<header class="device-top"><h2>Подключение</h2><div class="state {% if s.online %}on{% endif %}"><i></i>{% if s.online %}В сети{% elif s.connected %}{% if not s.internet %}Нет интернета{% else %}Wi-Fi выключен{% endif %}{% elif not s.seen %}Ожидает подключения{% else %}Нет связи{% endif %}</div></header>
+<header class="device-top"><h2>Параметры точки</h2><div class="state {% if s.online %}on{% endif %}"><i></i>{% if s.online %}В сети{% elif s.universal and not s.role_ready %}Настройка{% elif s.connected %}{% if not s.internet %}Нет интернета{% else %}Wi-Fi выключен{% endif %}{% elif not s.seen %}Ожидает подключения{% else %}Нет связи{% endif %}</div></header>
 {% if not s.setup_ready and s.material %}<a class="event" href="/desk/devices/{{s.key}}/setup/">Продолжить подключение →</a>
+{% elif s.universal and not s.role_ready %}<div class="waiting" data-progress>{% if job.result and job.result != 'Ожидание устройства. Проверьте питание и кабель.' %}<p>{{job.result}}</p>{% elif s.role == 'gateway' %}Вставьте кабель интернета в порт 1 и дождитесь статуса «В сети».{% else %}Соедините LAN-порт {{net.profile.nas}} с портом 1 этой точки.{% if s.wireless_link %} Оставьте кабель до завершения настройки Wi-Fi.{% endif %}{% endif %}</div>
+{% elif s.wireless_link and s.role_ready and s.online and s.cable_attached %}<p class="cable-done" data-progress>Можно отключить кабель. Поставьте точку в зоне уверенного приёма Wi-Fi маршрутизатора.</p>
+{% elif s.wireless_link and not s.online %}<p data-progress>Поставьте точку ближе к маршрутизатору. Если связь не восстановится, подключите кабель к порту 1.</p>
 {% elif job and not job.completed or job and not job.success %}<p role="status">{{job.result|default:"Применение настроек…"}}</p>{% endif %}
 <form method="post" id="device-settings">{% csrf_token %}
 
 <label class="d-row"><span>Название</span><input name="label" maxlength="80" required value="{{s.label}}" autocomplete="off"></label>
 <dl>
+<div class="d-row"><dt>Модель</dt><dd>{% if s.hardware %}MikroTik {{s.hardware}}{% else %}—{% endif %}</dd></div>
 <div class="d-row"><dt>Роль</dt><dd>{{s.get_role_display}}{% if s.role == 'ap' %} · {% if s.wireless_link %}Wi-Fi{% else %}Кабель{% endif %}{% endif %}</dd></div>
 <div class="d-row"><dt>SSID</dt><dd><a href="/desk/networks/{{net.key}}/">{{net.ssid}} ↗</a>{% if s.connected and s.wifi_name and s.wifi_name != net.ssid %}<small>На устройстве · {{s.wifi_name}}</small>{% endif %}</dd></div>
 {% for extra in s.extra_networks.all %}<div class="d-row"><dt>Дополнительная сеть</dt><dd><a href="/desk/networks/{{extra.key}}/">{{extra.ssid}} ↗</a> · WPA2</dd></div>{% endfor %}
-{% if net.mode == 'hotspot' %}<div class="d-row"><dt>Гостевой доступ</dt><dd>{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% else %}Вход недоступен{% endif %}<a class="inline" href="/desk/sessions/?site={{s.key}}">Сессии ↗</a></dd></div>{% endif %}
+{% if net.mode == 'hotspot' and s.role == 'gateway' %}<div class="d-row"><dt>Гостевой доступ</dt><dd>{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% else %}Вход недоступен{% endif %}<a class="inline" href="/desk/sessions/?site={{s.key}}">Сессии ↗</a></dd></div>{% endif %}
 <div class="d-row"><dt>Последняя проверка</dt><dd>{% if s.seen %}{% timezone s.zone %}{{s.seen|date:"d.m.Y · H:i"}}{% endtimezone %}{% else %}—{% endif %}</dd></div>
 </dl>
 {% if s.role == 'gateway' %}{% include 'wan.html' %}{% endif %}

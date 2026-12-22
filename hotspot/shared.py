@@ -41,12 +41,16 @@ def cleanup(api,name):
     for path in PATHS:
         if tagged(api,path,name):raise ValueError('Остались параметры сети.')
 
+def correct_radio(item,master):
+    # RouterOS 7 can return either the interface name or its internal ID.
+    return item.get('master-interface') in ({master.get('name'),master.get('.id')}-{None,''})
+
 def set_wifi(api,net):
     site=net.host
     name=marker(net)
     ssid=validate_ssid(net.ssid)
     password=vault().decrypt(bytes(net.passphrase)).decode()
-    master=rows(api,WIFI,'name,mode,disabled,ssid,wireless-protocol',name=site.radio_name)
+    master=rows(api,WIFI,'.id,name,mode,disabled,ssid,wireless-protocol',name=site.radio_name)
     if not master or master[0].get('wireless-protocol') in ('nv2','nstreme'):raise ValueError('Нужен wireless с протоколом 802.11.')
     if not rows(api,'/interface','name',name=site.uplink):raise ValueError('Проверьте порт провайдера.')
     if not master or master[0].get('disabled') or master[0].get('mode')!='ap-bridge' or ssid==master[0].get('ssid'):
@@ -59,7 +63,7 @@ def set_wifi(api,net):
     else:
         existing={p:{r['comment']:r for r in tagged(api,p,name)} for p in PATHS}
         live=rows(api,WIFI,'ssid,security-profile,disabled,master-interface',name=name)
-        if live and not live[0].get('disabled',True) and live[0].get('ssid')==ssid and live[0].get('security-profile')==name and live[0].get('master-interface')==site.radio_name and name+'/server' in existing[DHCP]:
+        if live and not live[0].get('disabled',True) and live[0].get('ssid')==ssid and live[0].get('security-profile')==name and correct_radio(live[0],master[0]) and name+'/server' in existing[DHCP]:
             return
         occupied=[ipaddress.ip_network(r['dst-address'],strict=False) for r in rows(api,'/ip/route','dst-address')
                   if 'dst-address' in r and r['dst-address']!='0.0.0.0/0']
@@ -106,7 +110,7 @@ def set_wifi(api,net):
         w=tagged(api,WIFI,name)[0]
         invoke(api,WIFI+'/set',**{'.id':w['.id'],'disabled':'no','ssid':ssid})
     found=rows(api,WIFI,'ssid,security-profile,disabled,master-interface',name=name)
-    if not found or found[0].get('disabled',True) or found[0].get('ssid')!=ssid or found[0].get('security-profile')!=name or found[0].get('master-interface')!=site.radio_name:
+    if not found or found[0].get('disabled',True) or found[0].get('ssid')!=ssid or found[0].get('security-profile')!=name or not correct_radio(found[0],master[0]):
         raise ValueError('Не удалось проверить Wi-Fi.')
 
 def apply_radio(job):
@@ -139,7 +143,7 @@ def work_queue():
                     if job.action=='radio':job.result=apply_radio(job)
                     elif job.action=='provision':
                         from .roles import provision
-                        job.result=provision(job.site)
+                        job.result=provision(job.site,job.pk)
                     else:
                         from .wan import apply_wan
                         job.result=apply_wan(job)
@@ -153,7 +157,8 @@ def work_queue():
                         from datetime import timedelta
                         from .roles import Waiting
                         job.result=str(exc) if isinstance(exc,Waiting) else 'Ожидание устройства. Проверьте питание и кабель.'
-                        job.due=timezone.now()+timedelta(seconds=min(300,15*job.attempts))
+                        if 'мост' in job.result or 'VLAN' in job.result:job.result='Маршрутизатор не готов к расширению сети. Обратитесь в поддержку.'
+                        job.due=timezone.now()+timedelta(seconds=min(120,10*job.attempts))
                         job.save(update_fields=['due','attempts','result'])
                         continue
                     if job.action=='radio' and job.attempts<4 and (isinstance(exc,OSError) or type(exc).__name__=='ConnectionClosed'):

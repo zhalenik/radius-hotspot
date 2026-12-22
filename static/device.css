@@ -1,3 +1,13 @@
+.install{max-width:900px}.install form,.copy-line{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+.install a{font-weight:600;color:#176557;text-decoration:underline;text-underline-offset:4px}
+.install ol{margin:18px 0 0;padding:0;counter-reset:step;list-style:none}
+.install li{position:relative;padding:18px 0 12px 49px;border-top:1px solid var(--line);line-height:1.55}
+.install li:before{content:counter(step);counter-increment:step;position:absolute;left:0;top:15px;display:grid;place-items:center;background:#e6f4e3;width:34px;height:34px;font-weight:650;border-radius:50%}
+.install li strong{font-size:18px}.install li p{margin:7px 0 12px}.install .copy-line{padding:10px 12px;border-radius:14px;background:#eff5f1;justify-content:space-between}
+.copy-line code{font-size:14px;overflow-wrap:anywhere;user-select:all}.copy-line button.light{font-size:14px;padding:7px 12px;background:white}
+.equipment .waiting,.equipment .cable-done{padding:16px 18px;background:#f0f7ec;border-radius:14px;margin:12px var(--pad) 0}
+.equipment .waiting p{margin:6px 0 0}
+@media(max-width:500px){.install li{padding-left:0}.install li strong{display:block;padding:4px 0 4px 43px;font-size:17px}.install li p{font-size:14px}}
 .device-heading{justify-content:flex-start;align-items:baseline;gap:12px 20px;overflow-wrap:anywhere}
 .device-heading span{font-size:clamp(18px,2vw,25px);color:#516a62}
 .equipment.panel{padding:0;overflow-wrap:anywhere;--pad:clamp(18px,3vw,36px);--col:clamp(185px,24vw,280px)}

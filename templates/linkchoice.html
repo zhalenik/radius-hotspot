@@ -1,1 +1,4 @@
-<label>Связь с маршрутизатором<select name="link"><option value="cable">Кабель · LAN</option><option value="wifi">Wi-Fi · MikroTik wireless</option></select></label><p>Для Wi-Fi сначала установите файл связи на маршрутизатор. Инструкция и оба файла будут в архиве точки доступа.</p>
+<label class="link-choice">Как соединить с {{site.nas}}
+<select id="ap-link"><option value="cable">По кабелю</option><option value="wifi">По Wi-Fi</option></select></label>
+<p id="cable-hint">Соедините свободный LAN-порт маршрутизатора с портом 1 новой точки. Оставьте кабель подключённым.</p>
+<p id="wifi-hint" hidden>По Wi-Fi скорость будет ниже. Для настройки временно подключите порт 1 точки к LAN-порту маршрутизатора.</p>

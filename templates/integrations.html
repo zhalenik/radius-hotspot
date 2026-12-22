@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% block content %}
 {% include 'pointnav.html' with title='Интеграции' %}
-{% if not site %}<a href="/desk/">Добавьте точку →</a>{% else %}
+{% if not site %}<a href="/desk/networks/">Добавьте сеть →</a>{% else %}
 <div class="cards"><section class="panel"><h2>Подключить сервис</h2>
 <form method="post" class="stack">{% csrf_token %}<label>Доступные интеграции<select name="provider" required><option value="">Выберите сервис</option><option value="gatebot">GateBot</option></select></label>
 <div id="provider" class="stack" hidden><label>Название<input name="title" maxlength="70" placeholder="Например, салон на Невском"></label>

@@ -4,8 +4,9 @@ body{--ink:#123b34;--line:#dde6e3;background:#f4f7f6;color:var(--ink);font:15px/
 .rail,.word,.rail form,.net,.live,.live a,.rail nav a,.dates,.screens{display:flex;align-items:center}
 .rail{background:#0d332e;color:#fff;justify-content:space-between;padding:18px 5%;gap:16px}
 .rail a{text-decoration:none;color:inherit}
-.word{gap:10px;font-size:27px;font-weight:660;letter-spacing:-1.6px}
-.word svg{width:35px}
+.word{gap:11px;font-size:34px;font-weight:745;letter-spacing:-1.35px;line-height:1.14;white-space:nowrap;flex-shrink:0}
+.word svg{width:44px;height:44px;flex:none}p[role=status]{border:0}.word span{padding-bottom:3px}
+.sticker .word svg{width:33px;height:33px}.sticker .word{justify-content:center;gap:7px;letter-spacing:-1px}
 .console{padding-left:234px}
 .console .rail{position:fixed;inset:0 auto 0 0;width:234px;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:29px 16px 18px;overflow:auto;z-index:5}
 .rail .word{padding-left:11px}
@@ -79,5 +80,5 @@ input[type=color]{padding:4px}
 .point .tools a,.rail nav a{text-underline-offset:5px}
 .event{padding:11px 0;border-bottom:1px solid var(--line)}
 .screens{margin-bottom:17px;gap:3px}
-@media(max-width:1110px){.console{padding:0}.console .rail{position:relative;width:auto;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:11px 17px}.rail .word{padding:0;font-size:24px}.word svg{width:30px}.menu{display:block}.rail form,.rail nav{display:none}.expanded .rail nav,.expanded .rail form{display:flex;width:100%;flex-wrap:wrap;order:2;margin:0}.rail nav small{display:none}.rail nav a{padding:9px}.expanded .rail form{order:3;padding:6px 0 0}}
+@media(max-width:1110px){.console{padding:0}.console .rail{position:relative;width:auto;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:11px 17px}.rail .word{padding:0;font-size:28px;gap:9px}.word svg{width:36px;height:36px}.menu{display:block}.rail form,.rail nav{display:none}.expanded .rail nav,.expanded .rail form{display:flex;width:100%;flex-wrap:wrap;order:2;margin:0}.rail nav small{display:none}.rail nav a{padding:9px}.expanded .rail form{order:3;padding:6px 0 0}}
 @media(max-width:700px){main{padding:24px 14px 44px}main>.headline:first-of-type{gap:5px}.picker,.picker select{width:100%}.live,.plots{gap:10px}.live a{display:block;padding:13px;font-size:13px}.live i{display:inline-block;margin-right:8px;width:7px;height:7px}.live strong{display:block;font-size:30px;margin-top:6px}.live strong span{font-size:17px}.plots{grid-template-columns:100%}.plot{padding:16px}.plot .headline{gap:5px 14px}.plot .headline strong{font-size:20px}.calendar{padding:12px}.calendar .headline{gap:8px}.dates{gap:6px}.dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dates>span{display:none}.dates input:not([type=checkbox]){width:100%;min-width:0;padding:7px 5px;font-size:14px}.dates button{width:100%}.dates small{text-align:right}.dates small{font-size:11px}.pills button,.screens button{font-size:13px;padding:8px}.pills{gap:2px}.screens{gap:2px}.calendar select{width:100%}.day{grid-template-columns:1.4fr 1fr 1fr}.day label{font-size:12px}.day input:not([type=checkbox]){font-size:13px}.tools{gap:8px}.sheet{padding:2px}.panel h2{font-size:21px}.plot h2{font-size:16px}.fine{font-size:12px}.stack{grid-template-columns:100%}}

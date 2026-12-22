@@ -1,7 +1,7 @@
-"""Apply a wired role to an enrolled router over its independent management link."""
+"""Apply a network role to an enrolled router over its independent management link."""
 from contextlib import closing,ExitStack
 from django.conf import settings
-from .models import Site
+from .models import Site,Task
 from .operations import connect,rows,sync_wifi,check
 
 BR='/interface/bridge'
@@ -95,7 +95,7 @@ def ensure_bridge(api,main):
         one(api,HOT,'.id',name='efir',interface='efir-lan')
         rollback.pop_all()
 
-def apply_role(api,site):
+def apply_role(api,site,root=None):
     gateway=site.role=='gateway'
     portal=gateway and site.network.mode=='hotspot'
     rules=[
@@ -114,6 +114,13 @@ def apply_role(api,site):
     for path,params,enable in rules:
         if bool(one(api,path,'.id,disabled',**params).get('disabled'))==enable:
             raise Waiting('Не удалось подтвердить параметры сети.')
+    if getattr(site,'wireless_link',False):
+        from .backhaul import prepare
+        prepare(api,root,site)
+        site.role_ready=True
+        sync_wifi(site,api)
+        Site.objects.filter(pk=site.pk).update(role_ready=True,cable_attached=True)
+        return
     interface='bridge' if gateway else site.uplink
     if vlan['interface']!=interface or vlan.get('disabled'):
         update(api,VLAN,vlan,interface=interface,disabled='no')
@@ -123,22 +130,33 @@ def apply_role(api,site):
     sync_wifi(site,api)
     Site.objects.filter(pk=site.pk).update(role_ready=True)
 
-def provision(site):
-    if not site.active or not site.network_id or not site.universal or site.wireless_link:
+def provision(site,job_id=None):
+    if not site.active or not site.network_id or not site.universal:
         return 'Настройка отменена'
     if site.role_ready:return 'Настройки сети применены'
-    with closing(connect(site,10)) as api:
+    with closing(connect(site,10,command_timeout=135)) as api:
         identify(api,site)
+        if job_id:
+            from django.utils import timezone
+            from datetime import timedelta
+            from .operations import read_hardware
+            state={}
+            read_hardware(api,site,state)
+            Site.objects.filter(pk=site.pk).update(seen=timezone.now(),reachable=True,**state)
+            site.refresh_from_db(fields=['seen','reachable','hardware','hardware_checked'])
+            Task.objects.filter(pk=job_id).update(result='Настраиваем соединение. Оставьте кабель подключённым на несколько минут.',due=timezone.now()+timedelta(minutes=6))
         if not rows(api,VLAN,'.id',name='efir-vlan',comment='efir prepared'):
             raise Waiting('Завершите установку конфигурации устройства.')
         if site.role=='ap':
             main=site.network.profile
             if not main or main.virtual or not main.active or (main.universal and not main.role_ready):
                 raise Waiting('Ожидание маршрутизатора сети.')
-            with closing(connect(main,15)) as root:
+            with closing(connect(main,12,command_timeout=135)) as root:
                 identify(root,main)
                 cable(api,root,site)
                 ensure_bridge(root,main)
-        apply_role(api,site)
+                apply_role(api,site,root)
+        else:apply_role(api,site)
+    site.refresh_from_db()
     check(site)
-    return 'Настройки сети применены'
+    return 'Можно отключить кабель' if site.wireless_link else 'Настройки сети применены'

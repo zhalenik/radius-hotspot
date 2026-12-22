@@ -199,6 +199,50 @@ class CompaniesTests(TestCase):
         self.assertEqual(Charge.objects.filter(kind='SMS').count(),2)
         self.assertEqual(self.client.get('/desk/billing/history/?kind=sms').context['history'].paginator.count,2)
 
+    def test_hardware_on_connect_and_reconnect(self):
+        from .operations import check,signature
+        point=self.own()
+        point.role_ready=True
+        point.applied=signature(point)
+        point.save()
+        path=f'/desk/devices/{point.key}/'
+        self.assertContains(self.client.get(path),'Параметры точки')
+        self.assertContains(self.client.get(path),'<dt>Модель</dt><dd>—</dd>')
+        api=Mock(return_value=[{'received':1}])
+        def result(path,columns,*args):
+            if path=='/interface/wireless/print':return [{'ssid':'Guests','disabled':False}]
+            if path=='/ip/hotspot/print':return [{'name':'efir'}]
+            if path=='/system/resource/print':return [{'board-name':'hAP lite'}]
+            if path=='/system/routerboard/print':return [{'model':'RB941-2nD'}]
+            raise ValueError()
+        api.rawCmd.side_effect=result
+        with patch('hotspot.operations.connect',return_value=api):
+            check(point)
+            point.refresh_from_db()
+            self.assertTrue(point.online)
+            self.assertContains(self.client.get(path),'MikroTik hAP lite (RB941-2nD)')
+            api.rawCmd.reset_mock()
+            point.hardware_checked=timezone.now()-timedelta(days=2)
+            check(point)
+            self.assertFalse(any(c.args[0].startswith('/system/') for c in api.rawCmd.call_args_list))
+            point.reachable=False
+            point.save()
+            self.assertContains(self.client.get(path),'MikroTik hAP lite (RB941-2nD)')
+            api.rawCmd.side_effect=lambda path,*a: [{'board-name':'hAP ac'}] if path=='/system/resource/print' else ([] if path=='/system/routerboard/print' else result(path,*a))
+            check(point)
+            point.refresh_from_db()
+            self.assertTrue(point.online)
+            self.assertEqual(point.hardware,'hAP ac')
+            def unsupported(path,*args):
+                if path.startswith('/system/'):raise ValueError()
+                return result(path,*args)
+            api.rawCmd.side_effect=unsupported
+            point.reachable=False
+            check(point)
+            point.refresh_from_db()
+            self.assertTrue(point.online)
+            self.assertEqual(point.hardware,'hAP ac')
+
     def test_equipment_page(self):
         response=self.client.post(self.page,dict(action='own',label='Lobby'))
         main=self.net.profile
@@ -309,6 +353,25 @@ class CompaniesTests(TestCase):
             self.assertTrue(point.setup_ready and point.universal and not point.role_ready)
             self.assertEqual(point.role,role)
             self.assertTrue(Task.objects.filter(site=point,action='provision').exists())
+    @patch.dict(os.environ,EFIR_RADIUS_SEED='example',EFIR_WG_PUBLIC='example',EFIR_WG_ENDPOINT='192.0.2.123')
+    def test_universal_sticker_wifi(self):
+        main=self.own()
+        self.client.force_login(User.objects.create(username='sys',is_superuser=True,is_staff=True))
+        issued=self.client.post('/desk/factory/',dict(label='Device'))
+        point=issued.context['point']
+        download='/desk/download/'+point.key+'/'
+        before=self.client.post(download,{'format':'rsc'}).content
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(self.page),'id="ap-link"')
+        self.assertEqual(self.client.post(self.page,dict(action='claim',code=issued.context['token'],link='wifi')).status_code,302)
+        point.refresh_from_db()
+        self.assertEqual(point.role,'ap')
+        self.assertTrue(point.universal and point.wireless_link)
+        self.assertFalse(point.role_ready)
+        self.assertEqual(before,self.client.post(download,{'format':'rsc'}).content)
+        self.assertEqual(Task.objects.filter(site=point,action='provision').count(),1)
+        self.assertContains(self.client.get('/desk/devices/'+point.key+'/setup/'),'Можно отключить кабель')
+
     def test_sticker(self):
         admin=User.objects.create(username='sys',is_superuser=True,is_staff=True)
         self.client.force_login(admin)
@@ -337,7 +400,7 @@ class CompaniesTests(TestCase):
             self.assertIn('endpoint-address=192.0.2.123 ',rsc)
             self.assertIn('vlan-id=184',rsc)
             if s==gateway:
-                self.assertIn('efir/login.html',z.namelist())
+                self.assertIn('/login.html',rsc)
                 self.assertIn('http-pap,mac',rsc)
             else:
                 self.assertIn('efir-mgmt',rsc)
@@ -357,8 +420,9 @@ class CompaniesTests(TestCase):
         response=self.client.post('/desk/download/'+s.key+'/')
         z=zipfile.ZipFile(io.BytesIO(response.content))
         cfg=z.read('efir.rsc')
-        self.assertNotIn(b'/ip hotspot add',cfg)
-        self.assertIn(b'wpa2-psk',cfg)
+        self.assertIn(b'/ip hotspot add name=efir profile=efir address-pool=none interface=efir-lan disabled=yes',cfg)
+        self.assertNotIn(b'wpa2-pre-shared-key=',cfg)
+        self.assertIn(b'efir prepared',cfg)
         self.assertNotIn('efir/login.html',z.namelist())
         self.assertNotContains(self.client.get(self.page),'Secret-Wifi')
     @patch.dict(os.environ,EFIR_RADIUS_SEED='example',EFIR_WG_PUBLIC='example',EFIR_WG_ENDPOINT='192.0.2.123')
@@ -370,15 +434,24 @@ class CompaniesTests(TestCase):
         data=self.client.post('/desk/download/'+ap.key+'/')
         z=zipfile.ZipFile(io.BytesIO(data.content))
         cfg=z.read('efir.rsc')
-        self.assertIn(b'mode=station ',cfg)
-        self.assertNotIn(b'/ip dhcp-server add',cfg)
-        self.assertIn(b'efir-ap',cfg)
-        self.assertIn(b'efir-eoip',z.read('router-link.rsc'))
-        self.assertNotIn(b'vlan-id=184',cfg)
+        self.assertEqual(set(z.namelist()),{'efir.rsc','README.md'})
+        self.assertIn(b'efir prepared',cfg)
+        self.assertNotIn(b'mode=station ',cfg)
+        self.assertNotIn(b'efir-link-',cfg)
+        self.assertIn('Можно отключить кабель',z.read('README.md').decode())
+        ap.refresh_from_db()
+        self.assertTrue(ap.universal)
+        self.assertTrue(Task.objects.filter(site=ap,action='provision').exists())
+        self.assertEqual(self.client.post('/desk/download/'+ap.key+'/',{'format':'rsc'}).content,cfg)
         path='/desk/devices/'+ap.key+'/'
         data=dict(action='wan-file',method='static',address='192.0.2.20/24',gateway='192.0.2.1',dns='1.1.1.1')
         self.assertEqual(self.client.post(path,data).status_code,404)
         self.assertNotContains(self.client.get(path),'Интернет · WAN')
+        self.assertNotContains(self.client.get(path),'Можно отключить кабель')
+        Site.objects.filter(pk=ap.pk).update(role_ready=True,reachable=True,internet=True,seen=timezone.now(),wifi_ready=True,cable_attached=True)
+        self.assertContains(self.client.get(path),'Можно отключить кабель')
+        Site.objects.filter(pk=ap.pk).update(cable_attached=False)
+        self.assertNotContains(self.client.get(path),'Можно отключить кабель')
         path='/desk/devices/'+main.key+'/'
         self.assertContains(self.client.get(path),'Интернет · WAN')
         self.assertContains(self.client.post(path,data),'gateway=192.0.2.1')
