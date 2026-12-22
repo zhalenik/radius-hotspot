@@ -27,9 +27,15 @@
 {% if subscription %}<a href="#plans" class="hero-price">{% if trial_available %}<strong>14 дней бесплатно</strong>{% endif %}от {{subscription.monthly|rub}} в месяц</a>{% endif %}</div>
 </div>
 <figure class="hero-art">
-<img src="/static/showcase/coffee.webp?v={{ASSET_VERSION}}" alt="Страница входа в гостевой Wi-Fi на смартфоне в кофейне" width="1200" height="1200" fetchpriority="high">
-<svg class="seal" viewBox="0 0 136 136" aria-hidden="true"><path fill="#cbfa83" d="M68 0 77 9 89 3 95 15 108 13 110 26 123 29 121 42 133 49 127 61 136 70 127 79 133 91 120 96 122 109 109 111 106 124 93 121 87 133 75 127 66 136 57 127 45 132 40 120 27 122 25 109 12 106 15 93 3 86 9 75 0 66 9 57 4 45 16 40 14 27 27 25 30 12 43 15 50 3 61 9Z"/>
-<g fill="none" stroke="#103c31" stroke-linecap="round" stroke-width="9.5"><path d="M33 56a52 52 0 0 1 70 0M45 70a34 34 0 0 1 46 0M57 83a16 16 0 0 1 22 0"/></g><circle cx="68" cy="96" r="5.5" fill="#103c31"/></svg>
+<img src="/static/showcase/coffee.webp?v={{ASSET_VERSION}}" alt="Страница входа в гостевой Wi-Fi на смартфоне в кофейне" width="1254" height="1254" fetchpriority="high">
+<figcaption class="hero-benefits">
+<span class="hero-benefit brand-benefit">
+<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="m3.6 18 5.2-5 3.3 3.1 4.7-5 4.2 4.3"/></svg>
+<span>Разместите<br>свой логотип</span></span>
+<span class="hero-benefit ads-benefit">
+<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 3 18 18M9.8 6.8 18 3v11M14.4 17 9 14.5H4A2 2 0 0 1 2 12.5v-2A2 2 0 0 1 4 8.5h2.5M5 15l1.5 6H10l-1.6-6M21 9v4"/></svg>
+<span>Нет назойливой<br>рекламы провайдера</span></span>
+</figcaption>
 </figure>
 </section>
 <section class="wrap connection" id="connect">
@@ -57,13 +63,25 @@
 </div>
 </div></section>
 <section class="wrap branded">
-<div><span class="overline">Страница входа</span><h2>Гость запомнит<br><em>ваше имя</em></h2>
-<p>Логотип и фирменные цвета помогают узнать вашу сеть. Включите запоминание устройств, чтобы постоянным гостям было проще подключиться при следующем визите.</p>
-<p>Страница после входа помогает продавать. Кофейня «Полдень» предлагает кофе к завтраку со скидкой 20%. Салон может пригласить на следующий визит, а отель — предложить поздний выезд.</p>
-<a class="show-link" href="/register/">Оформить свою страницу →</a></div>
-<div class="phones">
-{% for shot in phones %}<figure><button type="button" class="phone" data-image="{{shot.id}}" aria-label="Увеличить — {{shot.title}}"><img src="/static/showcase/{{shot.id}}.webp" loading="lazy" alt="{{shot.title}}" width="780" height="1520"></button><figcaption>{{shot.title}}</figcaption></figure>{% endfor %}
-</div>
+<div class="brand-copy"><span class="overline">После подключения</span><h2>Ваше предложение<br><em>на экране гостя</em></h2>
+<p>Покажите на странице «Вы вошли» то, что пригодится гостю прямо сейчас. В кофейне «Полдень» это скидка 20% на кофе к завтраку до полудня.</p>
+<p>В салоне можно предложить запись на следующий визит, в отеле — поздний выезд. Добавьте кнопку со ссылкой на ваш сайт или просто пожелайте гостю хорошего дня.</p>
+<div class="examples" role="group" aria-label="Скриншоты гостевых страниц">
+{% for shot in phones %}<button type="button" class="phone" data-image="{{shot.id}}" aria-label="Увеличить — {{shot.title}}"><img src="/static/showcase/{{shot.id}}.webp?v={{ASSET_VERSION}}" loading="lazy" alt="{{shot.title}}" width="780" height="1520" hidden>{{shot.title}} <span aria-hidden="true">↗</span></button>{% endfor %}
+</div></div>
+<figure class="hero-art offer-art">
+<img src="/static/showcase/offer.webp?v={{ASSET_VERSION}}" alt="На экране смартфона страница «Вы вошли» со скидкой 20% на кофе к завтраку в «Полдне» и кнопкой «Подробнее»" width="1254" height="1254" loading="lazy">
+<figcaption class="offer-benefits">
+<span class="hero-benefit">
+<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 14h8m-4-3v6"/></svg>
+<span>Создайте собственную страницу перехода</span></span>
+<span class="hero-benefit">
+<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 13 10-10h8v8L11 21a2 2 0 0 1-2.8 0L3 15.8A2 2 0 0 1 3 13Z"/><circle cx="16" cy="8" r="1.5"/></svg>
+<span>Размещайте информацию об акциях или пожелания гостям</span></span>
+<span class="hero-benefit">
+<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8M14 6h7v7"/></svg>
+<span>Повышайте лояльность и продажи</span></span>
+</figcaption></figure>
 </section>
 <section class="wrap price-outer" id="plans">
 <div class="price-offer"><div><span class="overline">Тарифы</span>

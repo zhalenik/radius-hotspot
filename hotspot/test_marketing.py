@@ -21,7 +21,7 @@ class MarketingTests(TestCase):
         Plan.objects.create(title='PrivatePlan',promo=True,monthly=5000)
         res=self.client.get('/')
         self.assertTemplateUsed(res,'landing.html')
-        for s in ('126-ФЗ','399 ₽','dashboard.webp','sessions.webp','guest.webp','promo.webp',
+        for s in ('126-ФЗ','399 ₽','dashboard.webp','sessions.webp','guest.webp','promo.webp','offer.webp','Повышайте лояльность и продажи',
                   'Начать пользоваться','/register/','/login/','В корзину',self.p.title):
             self.assertContains(res,s)
         self.assertContains(res,'с учётом 126-ФЗ')
@@ -29,6 +29,8 @@ class MarketingTests(TestCase):
         self.assertContains(res,'Бесплатный тестовый период — 14 дней')
         self.assertNotContains(res,'бесплатный тариф')
         self.assertNotContains(res,'Вы в сети')
+        self.assertContains(res,'Разместите<br>свой логотип')
+        self.assertContains(res,'Нет назойливой<br>рекламы провайдера')
         self.assertNotRegex(re.sub(r'<article.*?</article>', '', res.content.decode(), flags=re.S), r'(?i)mikrotik')
         self.assertContains(res,'требования к идентификации гостей')
         for word in ('OldPlan','PrivatePlan',hidden.title,'cart-data','/system/'):

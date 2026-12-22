@@ -51,9 +51,12 @@
 .hero-actions{flex-wrap:wrap;gap:21px}
 .hero-price{font-size:16px;line-height:1.35;white-space:nowrap}
 .hero-price strong{display:block;font-weight:620}
-.hero-art{position:relative;min-width:0}
+.hero-art{position:relative;min-width:0;container-type:inline-size}
 .hero-art>img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 49%;border-radius:34px}
-.seal{width:22%;position:absolute;top:1%;left:-9%;transform:rotate(-13deg);filter:drop-shadow(0 5px 9px #241b0a1a)}
+.hero-benefit{display:flex;align-items:center;gap:2.1cqi;position:absolute;left:4.4%;padding:2.4cqi 3.3cqi 2.4cqi 2.5cqi;border-radius:3.5cqi;font-size:clamp(12px,3.2cqi,20px);line-height:1.2;font-weight:595;letter-spacing:-.03em;color:#10372e;background:rgba(255,253,245,.83);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 6px 24px #25120816}
+.hero-benefit svg{border-radius:50%;padding:1.95cqi;width:8.6cqi;height:8.6cqi;margin:0;flex:none;color:var(--forest);stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;background:var(--lime)}
+.brand-benefit{top:5%}
+.ads-benefit{bottom:5%}
 .connection,.branded,.price-offer{grid-template-columns:1.08fr .92fr;gap:8%}
 .connection{padding:0 0 clamp(76px,8vw,140px)}
 .how-visual,.scheme{margin:0;min-width:0}
@@ -88,8 +91,8 @@
 .showcase .tour[aria-pressed=true] b{color:var(--lime)}
 .showcase .tour:hover{background:#ffffff08}
 .demo-screens{min-width:0}
-.screenshot,.phone{display:block;width:100%;position:relative}
-.screenshot img,.phone img{width:100%;height:auto}
+.screenshot{display:block;width:100%;position:relative}
+.screenshot img{width:100%;height:auto}
 .showcase button.screenshot{border-radius:18px;overflow:hidden;cursor:zoom-in;box-shadow:0 16px 35px #061e1940}
 .screenshot span{position:absolute;right:12px;bottom:12px;background:var(--lime);color:var(--forest);width:45px;height:45px;border-radius:50%;display:grid;place-items:center;line-height:1;font-size:25px}
 .policies{grid-template-columns:1fr 1fr;gap:7%;border-top:1px solid #41655b;padding-top:46px;align-items:start}
@@ -97,12 +100,16 @@
 .policies svg{width:44px;flex:none;stroke:var(--lime);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .policies h3{font-weight:550;margin-bottom:12px;line-height:1.2}
 .policies p{font-size:16px}
-.branded{grid-template-columns:.9fr 1.1fr;padding:clamp(80px,8vw,130px) 0}
-.branded .show-link{display:inline-block;margin-top:27px;font-size:18px;font-weight:550}
-.phones{display:grid;grid-template-columns:1fr 1fr;gap:5%;padding:0 3%}
-.phones figure:last-child{margin-top:16%}
-.welcome-page button.phone{cursor:zoom-in;border:6px solid #20332c;border-radius:15% / 8%;overflow:hidden;box-shadow:0 14px 28px #46311319}
-.phones figcaption{text-align:center;margin-top:16px;font-size:15px;font-weight:550}
+.branded{grid-template-columns:1.12fr .88fr;gap:6%;padding:clamp(80px,8vw,130px) 0}
+.branded .brand-copy{min-width:0}
+.branded h2{font-size:clamp(38px,3.8vw,58px)}
+.offer-art{grid-column:1;grid-row:1}
+.offer-benefits{position:absolute;inset:0 3.8% 0 auto;width:46%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3.2cqi}
+.offer-benefits .hero-benefit{position:static;width:100%;padding:2.55cqi 2cqi;gap:1.8cqi;font-size:clamp(12px,2.95cqi,20px);line-height:1.24;background:rgba(255,253,245,.87)}
+.offer-benefits .hero-benefit svg{width:7.2cqi;height:7.2cqi;padding:1.5cqi}
+.examples{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:24px}
+.showcase button.phone{display:inline-flex;align-items:center;gap:7px;cursor:zoom-in;font-size:clamp(15px,1.3vw,18px);font-weight:550;padding:7px 0;border-bottom:1px solid #6c897b}
+.showcase button.phone:hover{border-color:var(--forest);color:#31604e}
 .price-offer,.price-block{background:var(--citrus);color:var(--forest);border-radius:30px}
 .price-offer{padding:clamp(38px,5vw,75px);grid-template-columns:1fr 1fr;gap:9%}
 .price-offer p{max-width:455px;color:inherit}
@@ -207,7 +214,6 @@
  .tour span{font-size:14px}
  .demo-section{gap:3%;margin:38px 0;grid-template-columns:.85fr 1.9fr}
  .policies{gap:5%}.policies>div{gap:14px}.policies svg{width:33px}
- .phones{padding:0}
  .price-offer{padding:35px;gap:6%}
  .gear-item h3{font-size:20px;margin-top:22px}
  .gear-item ul{font-size:14px}
@@ -235,7 +241,6 @@
  .showcase .action{min-height:52px;padding:12px 20px}
  .hero-price{padding:0;font-size:14px}
  .hero-art>img{border-radius:21px}
- .seal{width:19%;left:4%;top:3%}
  .showcase h2{font-size:clamp(34px,8.35vw,49px)}
  .connection{padding:0 0 65px;gap:28px}
  .how-visual{order:2;margin:0}
@@ -254,10 +259,9 @@
  .policies{padding-top:30px}
  .policies>div{gap:15px}.policies h3{font-size:21px;margin-bottom:7px}
  .branded{padding:60px 0;gap:40px}
- .branded .show-link{font-size:16px;margin:4px 0 0}
- .phones figure:last-child{margin-top:20%}
- .welcome-page button.phone{border-width:4px}
- .phones figcaption{font-size:13px;margin-top:12px}
+ .branded .offer-art{grid-row:auto}
+ .branded h2{font-size:clamp(32px,8.7vw,46px)}
+ .examples{margin-top:7px;gap:6px 19px}
  .price-offer{padding:27px 22px 33px;border-radius:23px}
  .price-offer h2 br{display:none}
  .price-offer h2{font-size:32px}

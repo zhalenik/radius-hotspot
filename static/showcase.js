@@ -23,6 +23,7 @@ const viewer=one('#screen-modal'),access=one('#access-modal');
 for(const button of all('[data-image]')){
  button.onclick=()=>{
   const screenshot=button.querySelector('img').cloneNode();
+  screenshot.hidden=false;
   screenshot.loading='eager';
   viewer.querySelector('div').replaceChildren(screenshot);
   viewer.classList.toggle('tall-image',button.classList.contains('phone'));
