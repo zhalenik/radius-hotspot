@@ -36,6 +36,7 @@ def claim(user,text):
 @never_cache
 @login_required
 def home(request):
+    if request.order_manager and not request.company and not request.user.is_superuser:return redirect('/desk/fulfillment/')
     points=sites(request.user).select_related('network')
     from .dashboard import overview
     info=overview(request,points)
@@ -90,7 +91,9 @@ def register(request):
                 user.set_unusable_password()
                 user.save()
                 Account.objects.create(user=user,mobile=number)
-                org=accept_invites(user,number) or create_company(user)
+                from .shop.access import pending_manager
+                org=accept_invites(user,number)
+                if not org and not pending_manager(number):org=create_company(user)
                 Acceptance.objects.create(user=user,policy=policy,action='registration_consent')
             request.session.pop('owner_signup',None)
             return enter(request,user,org)

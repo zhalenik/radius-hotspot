@@ -1,11 +1,12 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
 from django.contrib.auth.views import LogoutView
 from . import integrations as i, business, subscriptions, fleet, provision, wifiqr
 from .channels import callback
 from . import views as v
 from . import desk as d, reports, controls, dashboard
 urlpatterns=[
+    path('desk/',include('hotspot.shop.urls')),
     path('system/',admin.site.urls),path('',v.landing),path('health/',v.health),path('radius/',v.radius),
     path('a/<slug:key>/',v.arrive),path('join/',v.join),path('terms/',v.docs),path('welcome/',v.welcome),
     path('art/<slug:key>/',v.art),path('login/',business.signin),path('desk/profile/',business.profile),

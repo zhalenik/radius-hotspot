@@ -1,0 +1,18 @@
+{% extends "shop/base.html" %}{% block shop %}
+<h1>Менеджеры заказов</h1>
+<div class="sh-columns"><form method="post" class="panel stack">{% csrf_token %}
+<h2>Пригласить менеджера</h2>
+<p>Менеджер увидит заказы всех компаний и данные получателей. Приглашение по SMS действует 7 дней.</p>
+<label>Телефон<input type="tel" name="mobile" required placeholder="+7" maxlength="24"></label>
+<button name="action" value="invite">Отправить приглашение</button>
+</form>
+<div>{% for r in roles %}
+<form method="post" class="panel sh-row">{% csrf_token %}
+<input type="hidden" name="id" value="{{r.pk}}"><div><b>{{r.user.get_full_name|default:r.user.account.mobile}}</b><span class="sh-model">{{r.user.account.mobile}}</span></div>
+<button class="light" name="action" value="revoke">Отозвать доступ</button></form>
+{% endfor %}
+{% for r in pending %}
+<form method="post" class="panel sh-row">{% csrf_token %}
+<input type="hidden" name="id" value="{{r.pk}}"><div>{{r.mobile}}<span class="sh-model">Приглашение до {{r.expires|date:"j E H:i"}}</span></div>
+<button class="light" name="action" value="withdraw">Отозвать</button></form>
+{% endfor %}</div></div>{% endblock %}

@@ -1,4 +1,5 @@
 from django.contrib import admin
+from . import product_admin
 from .models import *
 admin.site.site_header='Эфир · Управление сетью'
 admin.site.site_title='Эфир'

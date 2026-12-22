@@ -1,30 +1,35 @@
-{% extends "base.html" %}{% block content %}
-<link rel="stylesheet" href="/static/device.css?v={{ASSET_VERSION}}">
+{% extends "base.html" %}{% block extra_head %}<link rel="stylesheet" href="/static/device.css?v={{ASSET_VERSION}}">{% endblock %}
+{% block content %}
 {% if net %}<a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>{% else %}<a class="crumb" href="/desk/factory/">← Подготовка точек</a>{% endif %}
-<div class="headline"><div><small>{{s.nas}}{% if s.nas != s.label %} · {{s.label}}{% endif %}</small><h1>Настройка MikroTik</h1></div>
-</div>
-{% if s.material %}
+<div class="headline device-heading"><h1>{{s.label|default:s.nas}}</h1>{% if s.label and s.label != s.nas %}<small>{{s.nas}}</small>{% endif %}</div>
 <section class="panel install">
-<h2>{% if net and s.role_ready %}Повторная установка{% else %}Первая установка{% endif %}</h2>
-<p>Для MikroTik с заводскими настройками, RouterOS 7.16+ и пакетом wireless.</p>
-<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button name="format" value="rsc">Скачать efir.rsc ↓</button><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">Скачать WinBox ↗</a></form>
+<h2>{% if net and s.role_ready %}Настройка MikroTik после сброса{% else %}Настройка MikroTik{% endif %}</h2>
+{% if s.material %}
+<p>Файл <b>efir.rsc</b> предназначен только для этой точки. Установите его один раз.{% if net %} После установки она получит настройки сети «{{net.label}}».{% endif %}</p>
+<p>Для MikroTik с заводскими настройками, RouterOS 7.16 или новее и пакетом wireless. <a href="/desk/devices/supported/" target="_blank" rel="noopener">Поддерживаемые устройства ↗</a></p>
+<form method="post" action="/desk/download/{{s.key}}/">{% csrf_token %}<button name="format" value="rsc">Скачать efir.rsc ↓</button></form>
 <ol>
-<li><strong>Подключите компьютер</strong><p>Включите MikroTik. Соедините компьютер кабелем с портом 2.</p></li>
-<li><strong>Войдите в WinBox</strong><p>Откройте Neighbors и нажмите на MAC-адрес устройства. Введите данные с наклейки MikroTik и нажмите Connect. Установите свой пароль. Сохраните резервную копию в Files → Backup.</p></li>
-<li><strong>Установите файл</strong><p>Перетащите <b>efir.rsc</b> в окно Files. Откройте New Terminal, вставьте команду и нажмите Enter.</p>
-<div class="copy-line"><code>/import file-name=efir.rsc</code><button type="button" class="light" data-copy>Копировать</button></div>
-<p>После установки удалите файл из Files. В нём ключи доступа. При ошибке остановитесь и обратитесь в поддержку.</p></li>
-{% if not net %}<li><strong>Приклейте наклейку {{s.nas}}</strong><p>Устройство готово к выдаче. Роль и параметры Wi-Fi появятся после привязки.</p></li>
-{% else %}<li><strong>{% if s.role == 'gateway' %}Подключите интернет{% else %}Соедините устройства{% endif %}</strong>
-{% include 'connect_step.html' %}<a href="/desk/devices/{{s.key}}/">Открыть карточку {{s.nas}} →</a></li>{% endif %}
+  <li><strong>Подключите компьютер</strong><p>Включите MikroTik. Соедините компьютер сетевым кабелем с портом 2.</p></li>
+  <li><strong>Откройте устройство в WinBox</strong>
+    <p><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">Скачайте WinBox ↗</a> для передачи файла на MikroTik. В программе откройте Neighbors и нажмите на MAC-адрес устройства.</p>
+    <p>Введите данные с наклейки MikroTik и нажмите Connect. Установите свой пароль. Сохраните резервную копию в Files → Backup.</p>
+  </li>
+  <li><strong>Установите файл</strong><p>Перетащите <b>efir.rsc</b> в окно Files. Откройте New Terminal, вставьте команду и нажмите Enter.</p>
+    <div class="copy-line"><code>/import file-name=efir.rsc</code><button type="button" class="light" data-copy>Копировать</button></div>
+    <p>После установки удалите файл из Files. В нём ключи доступа. При ошибке остановитесь и обратитесь в поддержку.</p>
+  </li>
+  {% if not net %}
+    <li><strong>Приклейте наклейку {{s.nas}}</strong><p>Устройство готово к выдаче. Роль и параметры Wi-Fi появятся после привязки.</p></li>
+  {% else %}
+    <li><strong>{% if s.role == 'gateway' %}Подключите интернет{% else %}Соедините устройства{% endif %}</strong>
+      {% include 'connect_step.html' %}
+      <a href="/desk/devices/{{s.key}}/">Проверить подключение →</a>
+    </li>
+  {% endif %}
 </ol>
-</section>
+{% else %}
+<p>Для этой точки нет установочного файла.</p>
+{% if net %}<a href="/desk/networks/{{net.key}}/">Настройки сети →</a>{% endif %}
 {% endif %}
-{% if not s.material or s.role_ready %}<section class="panel stack">
-{% if net and s.role == 'gateway' %}<a href="/desk/networks/{{net.key}}/#extend">Добавить точку доступа →</a>{% endif %}
-{% if net and s.role_ready or net and not s.material %}<details><summary>Изменить Wi-Fi через WinBox</summary>
-<p>Если точка вне сети, подключите компьютер кабелем к LAN-порту. Сделайте резервную копию. Скачайте настройки и перенесите файл в Files. Выполните в New Terminal</p>
-<code>/import file-name=efir-wifi.rsc verbose=yes dry-run</code><p>Если ошибок нет, выполните</p><code>/import file-name=efir-wifi.rsc</code><p>Удалите файл после применения. Пароль защищённой сети входит в файл.</p>
-<form method="post">{% csrf_token %}<button class="light" name="action" value="wifi-file">Скачать настройки Wi-Fi ↓</button></form></details>{% endif %}
-<div class="tools"><a href="https://mikrotik.com/download/winbox" target="_blank" rel="noopener">WinBox ↗</a><a href="https://mikrotik.com/download" target="_blank" rel="noopener">RouterOS ↗</a></div></section>{% endif %}
+</section>
 <script src="/static/install.js?v={{ASSET_VERSION}}" defer></script>{% endblock %}

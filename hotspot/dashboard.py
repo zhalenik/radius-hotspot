@@ -17,7 +17,7 @@ def scope(request,points):
     q=request.GET
     network=get_object_or_404(choices,key=q['network']) if q.get('network') else None
     if network:points=points.filter(network=network)
-    points=points.order_by('nas')
+    points=points.select_related('network__company').order_by('label','nas')
     site=get_object_or_404(points,key=q['site']) if q.get('site') else None
     selected=[site] if site else list(points)
     return choices,network,points,site,selected
@@ -34,6 +34,19 @@ def counters(request):
 
 def next_month(d):
     return (d.replace(day=1)+timedelta(days=32)).replace(day=1)
+
+def network_groups(choices,network,site,selected):
+    """Reuse the scoped points for the cards, including empty guest networks."""
+    grouped={}
+    for point in selected:
+        grouped.setdefault(point.network_id,[]).append(point)
+    for net in [network] if network else choices:
+        if site and site.network_id!=net.pk:continue
+        points=sorted(grouped.get(net.pk,[]),key=lambda p:p.role!='gateway')
+        yield dict(network=net,points=points,online=sum(p.online for p in points))
+    if None in grouped:
+        points=grouped[None]
+        yield dict(network=None,points=points,online=sum(p.online for p in points))
 
 def overview(request,points):
     q=request.GET
@@ -121,6 +134,6 @@ def overview(request,points):
     for s,down,up in visits.filter(traffic=None,start__gte=start,start__lt=end).values_list('start','tx','rx').iterator():add(s,down,up)
     from .controls import ZONES
     zone=dict(ZONES).get(tz.key,tz.key).split(' · ')[0]
-    return dict(unique=unique,networks=choices,network=network,points=points,selected=selected,site=site,chart=data,totals=[sum(r[1] for r in data),total,sum(r[3] for r in data),sum(r[4] for r in data)],
+    return dict(groups=list(network_groups(choices,network,site,selected)),unique=unique,networks=choices,network=network,points=points,selected=selected,site=site,chart=data,totals=[sum(r[1] for r in data),total,sum(r[3] for r in data),sum(r[4] for r in data)],
         online=online.exclude(customer=None).values('site__network__company_id','customer__phone').distinct().count(),connected=sum(p.online for p in selected),
         period=period,periods=[(k,v[0]) for k,v in ranges.items()],start=a.isoformat(),end=b.isoformat(),group=group,zone=zone)

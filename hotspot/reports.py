@@ -45,7 +45,7 @@ def report(request,kind):
     q=request.POST if request.method=='POST' else request.GET
     people=kind=='clients'
     system=request.user.is_superuser
-    points=sites(request.user).order_by('nas')
+    points=sites(request.user).order_by('label','nas')
     if q.get('network'):points=in_network(points,q['network'])
     allowed=points
     if q.get('site'):
@@ -88,7 +88,7 @@ def report(request,kind):
             c=v.customer
             ph=c.phone if c else ''
             state=('Оценка' if v.estimated else 'Закрыта') if v.end else 'В сети'
-            data=dict(site=v.site.nas,client=v.customer_id or '—',phone=ph if system else ('••• '+ph[-4:] if ph else '—'),
+            data=dict(site=v.site,client=v.customer_id or '—',phone=ph if system else ('••• '+ph[-4:] if ph else '—'),
                       mac=v.mac if system else '••:'+v.mac[-5:],method=methods.get(v.method,'—'),state=state,
                       start=stamp(v.start),last=stamp(v.last),end=stamp(v.end),rx=v.rx,tx=v.tx,cause=v.cause,ip=v.ip,
                       sid=v.sid,updates=v.updates,pin=v.packets_in,pout=v.packets_out)
@@ -109,6 +109,8 @@ def report(request,kind):
         w=csv.writer(res,delimiter=';')
         w.writerow([fields[k] for k in selected])
         for data,_ in rows(qs.iterator(chunk_size=200)):
+            point=data['site']
+            data['site']=f'{point.label} · {point.nas}' if point.label and point.label!=point.nas else point.nas
             w.writerow([protect(data[k]) for k in selected])
         return res
     page=Paginator(qs,35).get_page(q.get('page'))

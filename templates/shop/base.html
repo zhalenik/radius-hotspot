@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block extra_head %}
+<link rel="stylesheet" href="/static/store.css?v={{ASSET_VERSION}}">
+<script src="/static/store.js?v={{ASSET_VERSION}}" defer></script>
+{% if staff %}
+<link rel="manifest" href="/desk/fulfillment/app.webmanifest">
+<meta name="theme-color" content="#103c31">
+<link rel="apple-touch-icon" href="/desk/fulfillment/icon/192.png">
+<link rel="stylesheet" href="/static/manager.css?v={{ASSET_VERSION}}">
+<script src="/static/manager.js?v={{ASSET_VERSION}}" defer></script>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="shop">
+{% if staff %}<nav class="subnav shop-tabs"><a href="/desk/fulfillment/">Заказы</a><a href="/desk/fulfillment/settings/">Уведомления</a>{% if user.is_superuser %}<a href="/desk/fulfillment/team/">Менеджеры</a><a href="/system/hotspot/product/">Товары ↗</a>{% endif %}</nav>{% endif %}
+{% block shop %}{% endblock %}
+</div>
+{% endblock %}

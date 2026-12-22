@@ -1,0 +1,45 @@
+{% load shop %}
+<h2>Заказ № {{order.number}}</h2>
+<div class="sh-row"><time>{{order.created|date:"j E Y · H:i"}}</time><span class="stage {{order.stage}}">{{order.get_stage_display}}</span></div>
+{% if order.simulated %}<p class="sh-notice">Пробная оплата · деньги не списаны</p>{% endif %}
+{% include 'shop/items.html' with items=order.items %}
+<div class="tally"><div class="sh-row">Товары<b>{{order.subtotal|cash}}</b></div>
+<div class="sh-row">Скидка<b>{{order.discount|cash}}</b></div>
+<div class="sh-row">Доставка<b>{{order.shipping|cash}}</b></div>
+<div class="sh-row sh-sum"><b>Итого</b><strong>{{order.total|cash}}</strong></div></div>
+<h3>{{order.provider}} · {% if order.kind == 'pickup' %}Пункт выдачи{% else %}Курьер{% endif %}</h3>
+<p>{{order.address}} {% if order.office %}· {{order.office}}{% endif %}<br>
+Срок доставки {{order.days_min}}{% if order.days_min != order.days_max %}–{{order.days_max}}{% endif %} д. после отправки{% if order.demo_delivery %} · пробный расчёт{% endif %}
+{% if order.tracking %}<br>Трек-номер <b>{{order.tracking}}</b>{% endif %}
+{% if staff and order.track_issue %}<br>Не удалось получить статус. Проверьте номер отправления.{% endif %}</p>
+<h3>Получатель</h3>
+<p>{% if staff %}{{order.company.title}} · {% endif %}{{order.recipient}}<br><a href="tel:{{order.phone}}">{{order.phone}}</a> · <a href="mailto:{{order.email}}">{{order.email}}</a></p>
+<h3>История заказа</h3>
+<ol class="timeline">{% for e in order.events.all %}
+<li><span class="sh-model">{{e.created|date:"d.m.Y · H:i"}}</span><b>{{e.title}}</b>{% if e.text %}<div>{{e.text|linebreaksbr}}</div>{% endif %}</li>{% endfor %}</ol>
+<div class="stack">
+<form method="post" action="{{request.path}}" class="stack">{% csrf_token %}
+{% if staff %}
+{% if order.stage == 'new' %}<button name="action" value="approve">Подтвердить заказ</button>
+{% elif order.stage == 'cancel' %}<button name="action" value="cancel">Подтвердить отмену</button>
+{% elif order.stage == 'approved' %}<label>{% if order.carrier == 'ozon' and not order.demo_delivery %}Номера отправлений Ozon через запятую{% else %}Трек-номер{% endif %}<input required name="tracking" minlength="3" maxlength="90"></label><button name="action" value="ship">Заказ отправлен</button>
+{% elif order.sent and order.stage != 'delivered' %}
+</form><details><summary>Изменить трек-номер</summary><form method="post" class="stack" action="{{request.path}}">{% csrf_token %}<label>Трек-номер<input name="tracking" required minlength="3" maxlength="90" value="{{order.tracking}}"></label><button name="action" value="retrack">Сохранить</button></form></details>
+<form class="stack" method="post" action="{{request.path}}">{% csrf_token %}<details><summary>Обновить статус вручную</summary>
+<div class="stack">
+{% if order.stage == 'shipped' %}<button name="action" value="transit">В пути</button>{% endif %}
+{% if order.kind == 'pickup' and order.stage != 'pickup' %}<button name="action" value="pickup">Готов к выдаче</button>{% endif %}
+<button name="action" value="delivered">Выдан покупателю</button></div></details>
+{% endif %}
+{% elif order.cancellable %}
+<details><summary>Отменить заказ</summary><button name="action" value="cancel">Отправить запрос на отмену</button></details>
+{% elif order.stage == 'cancel' %}<p>Запрос передан менеджеру.</p>{% endif %}
+</form>
+{% if staff or order.sent or reply %}
+<details><summary>{% if staff %}Связаться с покупателем{% else %}Связаться с менеджером{% endif %}</summary>
+<form method="post" action="{{request.path}}" class="stack">{% csrf_token %}
+{% if not staff %}<label>Причина обращения<select name="reason"><option value="delivery">Вопрос о доставке</option><option value="return">Возврат товара</option><option value="other">Другой вопрос</option></select></label>{% endif %}
+<label>Сообщение<textarea required name="body" maxlength="2000" rows="3"></textarea></label>
+<button name="action" value="message">Отправить</button>
+</form></details>
+{% endif %}</div>

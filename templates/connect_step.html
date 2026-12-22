@@ -1,4 +1,4 @@
 {% if s.role == 'gateway' %}<p>Вставьте кабель интернета в порт 1 ({{s.uplink}}). Дождитесь статуса «В сети». Подключитесь к Wi-Fi «{{net.ssid}}».</p>
-{% else %}<p>Соедините свободный LAN-порт маршрутизатора {{net.profile.nas}} с портом 1 ({{s.uplink}}) новой точки.</p>
+{% else %}<p>{% with router=net.profile %}Соедините свободный LAN-порт маршрутизатора <b>{{router.label|default:router.nas}}{% if router.label and router.label != router.nas %} <small>· {{router.nas}}</small>{% endif %}</b> с портом 1 ({{s.uplink}}) новой точки.{% endwith %}</p>
 {% if s.wireless_link %}<p>Кабель нужен до сообщения «Можно отключить кабель». Поставьте точку там, где хорошо ловит Wi-Fi маршрутизатора.</p>
 {% else %}<p>Оставьте кабель подключённым. Когда появится статус «В сети», точка начнёт раздавать Wi-Fi «{{net.ssid}}».</p>{% endif %}{% endif %}

@@ -1,0 +1,26 @@
+{% extends "shop/base.html" %}{% load shop %}{% block shop %}
+<div class="sh-head"><h1>{% if staff %}Заказы{% else %}Мои заказы{% endif %}</h1>
+{% if not staff %}<a class="btn light" href="/desk/store/">Устройства ↗</a>{% endif %}</div>
+{% if staff or page or stage or number %}
+<form class="sh-filters" method="get"><label>Статус<select name="stage"><option value="">Все заказы</option>
+{% for code,name in stages %}<option value="{{code}}"{% if stage == code %} selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<label>Номер заказа<input name="number" inputmode="numeric" value="{{number}}" placeholder="№"></label>
+<button>Найти</button>{% if stage or number %}<a href="{{request.path}}">Сбросить</a>{% endif %}</form>
+{% endif %}
+<div class="sh-orders" data-list="{{request.path}}">
+{% for o in page %}
+<button class="sh-card panel" data-order="{{o.pk}}">
+<span class="sh-row"><span><span class="sh-model">{{o.created|date:"j E Y · H:i"}}</span><b>№ {{o.number}}</b></span><span class="stage {{o.stage}}">{{o.get_stage_display}}</span></span>
+{% if staff %}<span class="sh-company">{{o.company.title}} · {{o.recipient}}</span>{% endif %}
+{% for item in o.items %}<span class="sh-row">{{item.title}} <span>× {{item.qty}}</span></span>{% endfor %}
+<span class="sh-row sh-order-total"><span>{{o.provider}} · {{o.city}}</span> <b>{{o.total|cash}}</b></span>
+{% if o.simulated %}<span class="sh-model">Пробная оплата</span>{% endif %}
+</button>
+{% empty %}<section class="panel"><h2>{% if stage or number %}Заказы не найдены{% else %}Заказов пока нет{% endif %}</h2>
+{% if not staff %}<a href="/desk/store/">Выбрать устройство →</a>{% endif %}</section>{% endfor %}
+</div>
+{% if page.has_other_pages %}<div class="sh-row">{% if page.has_previous %}<a href="?number={{number|urlencode}}&amp;stage={{stage|urlencode}}&amp;page={{page.previous_page_number}}">← Назад</a>{% endif %}
+{{page.number}} из {{page.paginator.num_pages}}
+{% if page.has_next %}<a href="?number={{number|urlencode}}&amp;stage={{stage|urlencode}}&amp;page={{page.next_page_number}}">Вперёд →</a>{% endif %}</div>{% endif %}
+<dialog class="sh-dialog" id="order" aria-label="Сведения о заказе"><button data-close class="sh-x" aria-label="Закрыть">×</button><div id="order-content"></div></dialog>
+{% endblock %}

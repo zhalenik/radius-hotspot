@@ -185,7 +185,9 @@ def network_view(request,key=None):
         except (ValueError,IntegrityError) as exc:messages.error(request,str(exc) if isinstance(exc,ValueError) else 'Не удалось сохранить. Обновите страницу.')
     gateways=sites(request.user).filter(role='gateway',active=True,tunnel__isnull=False,network__company=request.company) if request.company else []
     syncing=net.syncing if net else records.filter(syncing=True).exists()
-    return render(request,'networks.html',dict(networks=records,net=net,site=net.profile if net else None,section='network',gateways=gateways,syncing=syncing))
+    devices=net.devices.defer('image','logo','landing_html').order_by('-role','label','nas') if net else []
+    return render(request,'networks.html',dict(networks=records,net=net,site=net.profile if net else None,
+        section='network',gateways=gateways,syncing=syncing,devices=devices))
 
 @never_cache
 @login_required

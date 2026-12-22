@@ -267,6 +267,10 @@ def loop():
     from threading import Thread
     from .shared import work_queue
     Thread(target=work_queue,daemon=True).start()
+    from .shop.notices import notification_loop
+    Thread(target=notification_loop,daemon=True).start()
+    from .shipping_sync import sync_loop
+    Thread(target=sync_loop,daemon=True).start()
     from concurrent.futures import ThreadPoolExecutor
     executor=ThreadPoolExecutor(max_workers=4)
     checking={}

@@ -8,3 +8,4 @@ qrcode>=8,<9
 tzdata
 librouteros==3.4.1
 cryptography>=46,<50
+pywebpush>=2.5,<3

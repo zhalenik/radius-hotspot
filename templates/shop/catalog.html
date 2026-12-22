@@ -1,0 +1,42 @@
+{% extends "shop/base.html" %}{% load shop %}
+{% block shop %}
+<div class="sh-head">
+{% if supported %}<div><a class="sh-back" href="/desk/networks/" data-back>← К сетям</a><h1>Поддерживаемые устройства</h1></div>
+{% else %}<h1>Устройства</h1>
+{% if cart %}<button class="cartbtn" data-open="basket"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6M10 20h.1M18 20h.1"/></svg>Корзина <span id="cart-count">{{cart.count}}</span></button>
+{% else %}<span>Выберите компанию в профиле для заказа</span>{% endif %}{% endif %}
+</div>
+<div class="shelf{% if supported %} info-shelf{% endif %}">
+{% for p in products %}
+<article class="sh-product{% if not supported and not p.stock %} sold{% endif %}">
+<button class="sh-cover" type="button" aria-label="Характеристики {{p.title}}" data-open="item-{{p.pk}}">
+{% if not supported and p.active_discount %}<span class="sale">−{{p.active_discount}}%</span>{% endif %}
+<img alt="{{p.model}}" src="/desk/store/photo/{{p.pk}}/" width="360" height="202">
+<span class="sh-name">{{p.title}}</span><span class="sh-model">{{p.model}}</span>
+</button>
+<ul class="specs">{% for s in p.highlights %}<li>{{s.text}}</li>{% endfor %}</ul>
+{% if supported %}<button class="light" data-open="item-{{p.pk}}">Все характеристики ↗</button>{% else %}{% include 'shop/buy.html' %}{% endif %}
+</article>
+<dialog class="sh-dialog product-dialog" id="item-{{p.pk}}" aria-labelledby="product-{{p.pk}}">
+<button class="sh-x" aria-label="Закрыть" data-close>×</button>
+<div class="sh-product-view">
+<div><img alt="{{p.title}}" src="/desk/store/photo/{{p.pk}}/" loading="lazy" width="360" height="238">
+{% if not supported %}{% include 'shop/buy.html' %}{% endif %}</div>
+<div><h2 id="product-{{p.pk}}">{{p.title}}</h2><span class="sh-model">{{p.model}}</span>
+<ul class="specs">{% for s in p.specs.all %}<li{% if s.key %} class="key"{% endif %}>{{s.text}}</li>{% endfor %}</ul>
+<a href="{{p.url}}" target="_blank" rel="noopener noreferrer">На сайте производителя ↗</a></div>
+</div></dialog>
+{% empty %}<p>Пока нет доступных устройств.</p>{% endfor %}
+</div>
+{% if not supported and cart %}
+{{cart|json_script:"cart-data"}}
+<dialog class="sh-dialog" id="basket" aria-labelledby="basket-title">
+<button class="sh-x" aria-label="Закрыть" data-close>×</button>
+<h2 id="basket-title">Корзина</h2>
+<form id="cart-form">{% csrf_token %}
+<div id="cart-list"></div>
+<div class="sh-row"><button type="button" data-cart="clear" class="sh-link">Очистить корзину</button><strong id="cart-total"></strong></div>
+<div class="sh-error" role="alert"></div>
+<a id="cart-next" class="btn sh-wide" href="/desk/store/checkout/">Оформить заказ</a></form>
+</dialog>{% endif %}
+{% endblock %}

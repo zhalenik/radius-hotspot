@@ -1,0 +1,8 @@
+{% load shop %}
+<div class="sh-buy">
+<span class="sh-ready">✓ Устройство предварительно настроено</span>
+{% if p.active_discount %}<span class="oldprice"><s>{{p.price|cash}}</s> {% if p.promo_end %}Акция до {{p.promo_end|date:"j E Y"}}{% endif %}</span>{% endif %}
+<div class="sh-row"><strong>{{p.current_price|cash}}</strong>
+{% if p.stock %}{% if cart %}<button type="button" data-add="{{p.pk}}">В корзину</button>{% endif %}{% else %}<button disabled>Нет в наличии</button>{% endif %}</div>
+{% if not p.stock and p.arrival %}<span class="sh-model">Поступление {{p.arrival|date:"j E Y"}}</span>{% endif %}
+</div>

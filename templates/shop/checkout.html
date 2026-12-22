@@ -1,0 +1,43 @@
+{% extends "shop/base.html" %}{% load shop %}
+{% block shop %}
+<a class="sh-back" href="/desk/store/?cart=1">← В корзину</a>
+<h1>Оформление заказа</h1>
+<form class="checkout" id="checkout" method="post" data-snapshot="{{snapshot}}">{% csrf_token %}
+<div>
+<section class="panel"><h2>Ваш заказ</h2>{% include 'shop/items.html' with items=cart.selected %}</section>
+<section class="panel stack">
+<h2>Доставка</h2>
+<label>Город<input name="city" required maxlength="120" autocomplete="address-level2" placeholder="Например, Тула"></label>
+<div class="carrier-list">{% for m in methods %}
+<label><input required type="radio" name="carrier" value="{{m.code}}" data-phone="{{m.needs_phone|yesno:'1,0,0'}}" data-pickup="{{m.courier|yesno:'0,1,0'}}" data-demo="{{m.live|yesno:'0,1'}}"{% if forloop.first %} checked{% endif %}><span>{{m.title}}</span></label>
+{% empty %}Доставка временно недоступна.{% endfor %}</div>
+<div class="sh-model" id="demo" hidden>Пробный расчёт. Пункты выдачи, стоимость и срок условные.</div>
+<div class="carrier-list"><label><input type="radio" name="kind" value="pickup" checked><span>В пункт выдачи</span></label>
+<label id="courier"><input type="radio" name="kind" value="courier"><span>Курьером</span></label></div>
+<label id="offices">Пункт выдачи<select name="office" required><option value="">Сначала укажите город</option></select>
+<span id="address" class="sh-model"></span></label>
+<label id="street" hidden>Адрес доставки<input name="street" placeholder="Улица, дом, квартира" maxlength="250" autocomplete="street-address"></label>
+<label id="phone-consent" hidden><input type="checkbox" name="allow_phone" value="1">Разрешаю передать номер получателя в Ozon для расчёта доставки</label>
+<div id="quote-status" aria-live="polite"></div><button class="light" id="retry" type="button" hidden>Обновить расчёт</button>
+</section>
+</div>
+<div>
+<section class="panel tally">
+<div class="sh-row">Товары<b>{{cart.subtotal|cash}}</b></div>
+<div class="sh-row">Скидка<b>{% if cart.discount %}−{% endif %}{{cart.discount|cash}}</b></div>
+<div class="sh-row">Доставка<b id="cost">—</b></div>
+<div class="sh-row sh-sum"><b>Итого</b><strong id="total" data-goods="{{cart.total}}">{{cart.total|cash}}</strong></div>
+</section>
+<section class="panel stack"><h2>Получатель</h2>
+<label>Имя и фамилия<input name="recipient" required autocomplete="name" maxlength="130" value="{{recipient}}" pattern=".*\S\s+\S.*"></label>
+<label>Телефон<input type="tel" name="phone" required autocomplete="tel" value="{{phone}}" maxlength="24" placeholder="+7"></label>
+<label>Электронная почта<input type="email" name="email" required autocomplete="email" maxlength="254" value="{{email}}"></label>
+<input type="hidden" name="token">
+<button id="pay" type="submit" disabled>Оплатить заказ</button>
+</section></div>
+<dialog class="sh-dialog sh-payment" id="payment" aria-labelledby="payment-title"><button type="button" data-close class="sh-x" aria-label="Закрыть">×</button>
+<h2 id="payment-title">Пробная оплата</h2><p>Деньги не спишутся. Заказ появится в кабинете и уменьшит остаток на складе.</p>
+<button class="sh-wide" name="payment" value="simulate">Подтвердить оплату <span id="pay-total"></span></button>
+</dialog>
+</form>
+{% endblock %}

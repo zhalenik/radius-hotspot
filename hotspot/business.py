@@ -1,4 +1,5 @@
 from datetime import timedelta
+import re
 from django.contrib import messages
 from django.contrib.auth import login,update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -27,6 +28,8 @@ class CurrentCompany:
             org=u.companies.filter(pk=cid).first() if cid else None
             if not org and not (u.is_superuser and request.session.get('system_view')):
                 org=u.companies.order_by('pk').first()
+            from .shop.access import manager
+            request.order_manager=manager(u)
             request.company=org
             u.company_id=org.pk if org else None
         return self.get_response(request)
@@ -50,12 +53,19 @@ def create_company(user):
 def enter(request,user,org):
     login(request,user)
     if org:request.session['company']=org.pk
+    from .shop.access import accept_manager,manager
+    accepted=accept_manager(user)
+    target=request.session.pop('order_next','')
+    if target and manager(user):return redirect(target)
+    if accepted or (manager(user) and not user.is_superuser and not user.companies.exists()):return redirect('/desk/fulfillment/')
     return redirect('/desk/')
 
 @never_cache
 @sensitive_post_parameters('otp','phone')
 def signin(request):
     p=request.POST
+    target=request.GET.get('next','')
+    if re.fullmatch(r'/desk/fulfillment/(?:[?]open=[1-9][0-9]{0,13}|settings/|team/)?',target):request.session['order_next']=target
     pending=request.session.get('owner_login')
     if request.method=='POST':
         try:

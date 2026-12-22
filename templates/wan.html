@@ -1,7 +1,7 @@
 <details id="wan" class="device-fold" {% if wan_job and not wan_job.completed %}open{% endif %}>
 <summary>Интернет · WAN <small>{{s.uplink}}</small></summary>
 <div class="wan-body">
-<p>Параметры подключения к провайдеру действуют для всех сетей маршрутизатора {{s.nas}}. Ошибка может привести к потере связи.</p>
+<p>Параметры подключения к провайдеру действуют для всех сетей этого маршрутизатора. Ошибка может привести к потере связи.</p>
 {% if wan_job %}<p role="status">{{wan_job.result|default:"Идёт настройка WAN. Обновите страницу через минуту."}}</p>{% endif %}
 <label class="d-row"><span>Способ подключения</span><select name="method"><option value="dhcp">Получать адрес по DHCP</option><option value="static">Статический IPv4 · WinBox</option></select></label>
 <div data-manual hidden>

@@ -1,11 +1,12 @@
-{% extends "base.html" %}{% block content %}
+{% extends "base.html" %}{% block extra_head %}<link rel="stylesheet" href="/static/network.css?v={{ASSET_VERSION}}">{% endblock %}
+{% block content %}
 {% if not net %}<div class="headline"><h1>Сети</h1>{% if request.company %}<button data-open="newnet">＋ Создать сеть</button>{% endif %}</div>
 <details class="guide"><summary>Как подключить сеть</summary><ol>
 <li>Задайте имя Wi-Fi и выберите вход по номеру или по паролю.</li>
 <li>Откройте сеть. Для точки с наклейкой нажмите «Привязать по QR». Для нового устройства из магазина выберите «Свой MikroTik».</li>
 <li>Подключите интернет к порту 1. Первое устройство станет маршрутизатором.</li>
-<li>Чтобы расширить покрытие, откройте эту же сеть и нажмите «Добавить точку доступа».</li></ol></details>
-<div class="cards">{% for n in networks %}<a class="panel tile" href="/desk/networks/{{n.key}}/"><div class="headline"><span class="badge">{{n.get_mode_display}}</span><b>↗</b></div><h2>{{n.label}}</h2><p>SSID · {{n.ssid}}</p><small>{{n.company.title}} · Устройств {{n.devices.count}}</small>{% if n.syncing %}<b>{% if n.removing %}Удаляется…{% else %}Применяем настройки…{% endif %}</b>{% elif n.failed %}<b>Нужно повторить настройку</b>{% elif n.host_id %}<span>{{n.host.nas}} · {% if n.host.online and n.on_air %}В сети{% else %}Нет связи{% endif %}</span>{% endif %}</a>{% empty %}<section class="panel"><h2>Добавьте сеть</h2><p>Создайте гостевую сеть с порталом или обычную сеть с паролем, затем добавьте маршрутизатор.</p></section>{% endfor %}</div>
+<li>Чтобы расширить покрытие, откройте эту же сеть и в разделе «Точки доступа» нажмите «Добавить +».</li></ol></details>
+<div class="cards">{% for n in networks %}<a class="panel tile" href="/desk/networks/{{n.key}}/"><div class="headline"><span class="badge">{{n.get_mode_display}}</span><b>↗</b></div><h2>{{n.label}}</h2><p>SSID · {{n.ssid}}</p><small>{{n.company.title}} · Устройств {{n.devices.count}}</small>{% if n.syncing %}<b>{% if n.removing %}Удаляется…{% else %}Применяем настройки…{% endif %}</b>{% elif n.failed %}<b>Нужно повторить настройку</b>{% elif n.host_id %}<span>{{n.host.label|default:n.host.nas}}{% if n.host.label and n.host.label != n.host.nas %} <small>· {{n.host.nas}}</small>{% endif %} · {% if n.host.online and n.on_air %}В сети{% else %}Нет связи{% endif %}</span>{% endif %}</a>{% empty %}<section class="panel"><h2>Добавьте сеть</h2><p>Создайте гостевую сеть с порталом или обычную сеть с паролем, затем добавьте маршрутизатор.</p></section>{% endfor %}</div>
 <dialog id="newnet"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Новая сеть</h2><form class="stack" method="post">{% csrf_token %}
 <label>Имя Wi-Fi<input name="ssid" required maxlength="32"></label><label>Название в кабинете<input name="label" maxlength="80" placeholder="По умолчанию — имя Wi-Fi"></label>
 <label>Тип сети<select name="mode"><option value="hotspot">Гостевая с авторизацией</option><option value="private">Защищённая паролем</option></select></label>
@@ -16,34 +17,64 @@
 {% include 'nettabs.html' %}
 {% if net.syncing %}<p role="status">{% if net.removing %}Удаляем сеть с маршрутизатора…{% else %}Настраиваем Wi-Fi. Обычно это занимает несколько минут.{% endif %}</p>
 {% elif net.failed %}<p role="status">Маршрутизатор не подтвердил операцию. Проверьте подключение и повторите {% if net.removing %}удаление{% else %}сохранение{% endif %}.</p>
-{% elif net.host_id and net.on_air %}<p class="radio-ready">{{net.host.nas}} · WPA2 · Без авторизации на портале</p>{% endif %}<div class="cards"><section class="panel stack"><h2>Параметры сети</h2>
+{% elif net.host_id and net.on_air %}<p class="radio-ready">{{net.host.label|default:net.host.nas}}{% if net.host.label and net.host.label != net.host.nas %} <small>· {{net.host.nas}}</small>{% endif %} · WPA2 · Без авторизации на портале</p>{% endif %}<div class="cards"><section class="panel stack"><h2>Параметры сети</h2>
 <form method="post" class="stack">{% csrf_token %}<label>Название в кабинете<input name="label" value="{{net.label}}" required maxlength="80"></label><label>Имя Wi-Fi · SSID<input name="ssid" required maxlength="32" value="{{net.ssid}}"></label>
 {% if net.mode == 'private' %}<label>Новый пароль Wi-Fi<input type="password" name="passphrase" autocomplete="new-password" minlength="8" maxlength="63" placeholder="Оставьте пустым для сохранения"></label>{% endif %}
 {% if net.mode == 'private' and site.virtual and not net.host_id %}{% include 'radiochoice.html' %}{% endif %}
 <button {% if net.syncing or net.removing %}disabled{% endif %}>Сохранить</button></form>
 {% if net.mode == 'private' and site.virtual %}<details><summary>Удалить сеть</summary><form method="post" class="stack">{% csrf_token %}<p>Подключённые устройства потеряют доступ к этой сети. Основной Wi-Fi останется включённым.</p>
-<label><input required name="confirm" type="checkbox"> Удалить сеть «{{net.label}}»{% if net.host_id %} с {{net.host.nas}} и из кабинета{% endif %}</label>
+<label><input required name="confirm" type="checkbox"> Удалить сеть «{{net.label}}»{% if net.host_id %} с {{net.host.label|default:net.host.nas}}{% if net.host.label and net.host.label != net.host.nas %} <small>· {{net.host.nas}}</small>{% endif %} и из кабинета{% endif %}</label>
 <button name="action" value="delete" class="light" {% if net.syncing %}disabled{% endif %}>Удалить сеть</button></form></details>{% endif %}</section>
-<section class="panel stack" id="devices"><h2>Точки в сети</h2>{% for s in net.devices %}<a href="/desk/devices/{{s.key}}/" class="event headline"><b>{{s.nas}} ↗</b><small>{{s.get_role_display}}{% if s.role == "ap" %} · {% if s.wireless_link %}Wi-Fi{% else %}Кабель{% endif %}{% endif %} · {% if s.online %}В сети{% elif s.universal and not s.role_ready and s.setup_ready %}Настройка{% elif not s.setup_ready and s.material %}Ожидает установки{% else %}Нет связи{% endif %}</small></a>{% empty %}<p>Первое устройство станет маршрутизатором. Остальные можно подключить как точки доступа.</p>{% endfor %}
-{% if request.company and not net.host_id %}
-{% if not site.virtual %}<details id="extend"><summary>Добавить точку доступа</summary>{% include "linkchoice.html" %}{% endif %}
-<div class="tools add-device"><button data-open="scan">Привязать по QR</button><button class="light" data-open="own">Свой MikroTik</button></div>
-{% if not site.virtual %}</details>{% endif %}{% endif %}
-{% if not net.host_id %}{% if net.devices %}<details><summary>Файлы и инструкции MikroTik</summary>
-{% for s in net.devices %}<a href="/desk/devices/{{s.key}}/setup/" class="event">{{s.nas}}{% if s.label != s.nas %} · {{s.label}}{% endif %} ↗</a>{% endfor %}</details>{% endif %}{% endif %}
-{% if net.host_id %}<a href="/desk/devices/{{net.host.key}}/#wan">Настроить WAN на {{net.host.nas}} →</a>{% endif %}
+<section class="panel" id="devices">
+  <header class="headline">
+    <h2>Точки доступа</h2>
+    {% if request.company and not net.host_id and not site.virtual %}
+    <span class="with-tip">
+      <button type="button" class="light" data-open="extend" aria-haspopup="dialog" aria-describedby="tip-extend">Добавить +</button>
+      <span role="tooltip" id="tip-extend">Добавить дополнительную точку доступа в Mesh сеть.</span>
+    </span>
+    {% endif %}
+  </header>
+  {% for s in devices %}
+    {% include 'tile.html' %}
+  {% empty %}
+    <p>Добавьте первое устройство. Оно станет маршрутизатором сети «{{net.label}}».</p>
+  {% endfor %}
+  {% if net.host_id %}
+    <a class="wan-shortcut" href="/desk/devices/{{net.host.key}}/#wan">Настроить интернет на маршрутизаторе →</a>
+  {% elif request.company %}
+    {% if not site.virtual %}
+    <dialog id="extend" aria-labelledby="extend-title">
+      <button type="button" class="close" aria-label="Закрыть">×</button>
+      <h2 id="extend-title">Новая точка доступа</h2>
+      {% include "linkchoice.html" %}
+    {% endif %}
+      <div class="add-options">
+        <span class="with-tip">
+          <button type="button" data-open="scan" aria-haspopup="dialog" aria-describedby="tip-scan">Привязать по QR</button>
+          <span role="tooltip" id="tip-scan">Используйте этот способ, если приобрели у нас предварительно настроенное устройство MikroTik.</span>
+        </span>
+        <span class="with-tip">
+          <button type="button" class="light" data-open="own" aria-haspopup="dialog" aria-describedby="tip-own">Свой MikroTik</button>
+          <span role="tooltip" id="tip-own">Используйте этот способ, если хотите самостоятельно произвести настройку устройства.</span>
+        </span>
+      </div>
+    {% if not site.virtual %}</dialog>{% endif %}
+  {% endif %}
 </section></div>
 {% if not net.removing %}{% include 'wifiqr.html' %}{% endif %}
-<dialog id="scan"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Привязать точку</h2>
+{% if request.company and not net.host_id %}
+<dialog id="scan" aria-labelledby="scan-title"><button type="button" class="close" aria-label="Закрыть">×</button><h2 id="scan-title">Привязать точку</h2>
 {% if not site.virtual %}<b data-link-summary></b>{% endif %}<p>Наведите камеру на QR-код наклейки. Точка автоматически добавится в сеть «{{net.label}}».</p>
 <video muted playsinline autoplay></video><p role="status" id="scanstatus"></p><label>Фото наклейки<input id="picture" type="file" accept="image/*"></label>
 <form method="post" id="binding" class="stack">{% csrf_token %}<input type="hidden" name="action" value="claim"><input type="hidden" name="link" value="cable"><label>Или введите код<input name="code" required autocomplete="off"></label><button>Привязать по коду</button></form></dialog>
-<dialog id="own"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Свой MikroTik</h2>
+<dialog id="own" aria-labelledby="own-title"><button type="button" class="close" aria-label="Закрыть">×</button><h2 id="own-title">Свой MikroTik</h2>
 <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="link" value="cable">
 {% if site.virtual %}<b>Маршрутизатор</b>{% else %}<b data-link-summary></b>{% endif %}
-<p>Нужен MikroTik с заводскими настройками и пакетом wireless (RouterOS 7.16+), компьютер и кабель.</p>
+<div>Для настройки понадобятся MikroTik с заводскими настройками, компьютер и сетевой кабель.</div>
+<a class="supported-link" href="/desk/devices/supported/" target="_blank" rel="noopener">Поддерживаемые устройства ↗</a>
 <label>Название точки<input name="label" maxlength="80" placeholder="Необязательно"></label>
 <button name="action" value="own">Добавить и перейти к установке</button></form></dialog>
-<script src="/static/vendor/jsQR.js" defer></script>{% endif %}
+<script src="/static/vendor/jsQR.js" defer></script>{% endif %}{% endif %}
 {% if syncing %}<span data-pending hidden></span>{% endif %}
 <script src="/static/scan.js?v={{ASSET_VERSION}}" defer></script>{% endblock %}

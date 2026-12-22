@@ -1,8 +1,9 @@
-{% extends "base.html" %}{% block content %}{% load tz %}
+{% extends "base.html" %}{% block extra_head %}<link rel="stylesheet" href="/static/network.css?v={{ASSET_VERSION}}">{% endblock %}
+{% block content %}
 <div class="headline"><div><small>Статистика компании</small><h1>Обзор</h1></div>
 <div class="scope">
 <label>Сеть<select aria-label="Фильтр по сети" name="network" form="period"><option value="">Все сети</option>{% for n in networks %}<option value="{{n.key}}" {% if n.pk == network.pk %}selected{% endif %}>{% if not request.company %}{{n.company.title}} · {% endif %}{{n.label}}</option>{% endfor %}</select></label>
-<label>Точка<select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.nas}}{% if s.label and s.label != s.nas %} · {{s.label}}{% endif %}</option>{% endfor %}</select></label></div></div>
+<label>Точка<select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.label|default:s.nas}}{% if s.label and s.label != s.nas %} · {{s.nas}}{% endif %}</option>{% endfor %}</select></label></div></div>
 <div class="live"><a href="/desk/clients/?state=open&amp;network={{network.key|urlencode}}&amp;site={{site.key|urlencode}}"><i></i>Клиентов в сети<strong id="active-clients">{{online}}</strong></a><a href="#points"><i></i>Точек в сети<strong><b id="active-sites" style="font-weight:inherit">{{connected}}</b> <span>/ {{selected|length}}</span></strong></a></div>
 <section class="panel calendar"><form id="period">
 <div class="headline"><div class="pills">{% for k,name in periods %}<button name="period" value="{{k}}" {% if k == period %}class="current"{% endif %}>{{name}}</button>{% endfor %}</div>
@@ -13,6 +14,28 @@
 <section class="panel plot"><h2>Активные сессии</h2><strong>{{totals.1}}</strong><div class="chart"></div></section>
 <section class="panel plot"><h2>Трафик</h2><div class="headline"><span>↓ Скачано <strong data-bytes="{{totals.2}}"></strong></span><span>↑ Отправлено <strong data-bytes="{{totals.3}}"></strong></span></div><div class="chart"></div></section></div>
 {{chart|json_script:"chart"}}
-<div class="headline" id="points"><h2>Точки Wi-Fi</h2><a href="/desk/networks/{% if network %}{{network.key}}/{% endif %}">{% if network %}К сети{% else %}К сетям{% endif %} ↗</a></div>
-<div class="cards overview-points">{% for s in selected %}{% include 'tile.html' %}{% empty %}{% if network %}<p>В этой сети пока нет точек. <a href="/desk/networks/{{network.key}}/">Добавить точку ↗</a></p>{% else %}<p>Создайте сеть и добавьте первую точку в разделе <a href="/desk/networks/">«Сети»</a>.</p>{% endif %}{% endfor %}</div>
+<div class="headline" id="points"><h2>Сети</h2><a href="/desk/networks/">Все сети ↗</a></div>
+<div class="network-grid">
+{% for g in groups %}
+<section class="panel network-group" data-network="{{g.network.key}}">
+  <header class="headline">
+    {% if g.network %}<a href="/desk/networks/{{g.network.key}}/" class="network-title">
+      <h3>{{g.network.label}} <span aria-hidden="true">↗</span></h3>
+      {% if not request.company %}<small>{{g.network.company.title}}</small>{% endif %}
+      {% if g.network.ssid != g.network.label %}<small>Wi-Fi · {{g.network.ssid}}</small>{% endif %}
+    </a>{% else %}<h3>Без сети</h3>{% endif %}
+    {% if g.points %}<small class="network-total">В сети <b data-count>{{g.online}}</b> / {{g.points|length}}</small>{% endif %}
+  </header>
+  <div class="network-points">
+  {% for s in g.points %}
+    {% include 'tile.html' %}
+  {% empty %}
+    <p>Пока нет точек. <a href="/desk/networks/{{g.network.key}}/#devices">Добавить точку →</a></p>
+  {% endfor %}
+  </div>
+</section>
+{% empty %}
+  <p>Чтобы добавить первую точку, <a href="/desk/networks/">создайте гостевую сеть</a>.</p>
+{% endfor %}
+</div>
 <script src="/static/overview.js?v={{ASSET_VERSION}}" defer></script>{% endblock %}

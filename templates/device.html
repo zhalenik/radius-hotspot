@@ -1,11 +1,11 @@
-{% extends "base.html" %}{% load tz %}{% block content %}
-<link rel="stylesheet" href="/static/device.css?v={{ASSET_VERSION}}">
+{% extends "base.html" %}{% load tz %}{% block extra_head %}<link rel="stylesheet" href="/static/device.css?v={{ASSET_VERSION}}">{% endblock %}
+{% block content %}
 <a class="crumb" href="/desk/networks/{{net.key}}/">← Сеть «{{net.label}}»</a>
-<div class="headline device-heading"><h1>{{s.nas}}</h1>{% if s.label != s.nas %}<span>{{s.label}}</span>{% endif %}</div>
+<div class="headline device-heading"><h1>{{s.label|default:s.nas}}</h1>{% if s.label and s.label != s.nas %}<small>{{s.nas}}</small>{% endif %}</div>
 <section class="panel equipment">
 <header class="device-top"><h2>Параметры точки</h2><div class="state {% if s.online %}on{% endif %}"><i></i>{% if s.online %}В сети{% elif s.universal and not s.role_ready %}Настройка{% elif s.connected %}{% if not s.internet %}Нет интернета{% else %}Wi-Fi выключен{% endif %}{% elif not s.seen %}Ожидает подключения{% else %}Нет связи{% endif %}</div></header>
-{% if not s.setup_ready and s.material %}<a class="event" href="/desk/devices/{{s.key}}/setup/">Продолжить подключение →</a>
-{% elif s.universal and not s.role_ready %}<div class="waiting" data-progress>{% if job.result and job.result != 'Ожидание устройства. Проверьте питание и кабель.' %}<p>{{job.result}}</p>{% elif s.role == 'gateway' %}Вставьте кабель интернета в порт 1 и дождитесь статуса «В сети».{% else %}Соедините LAN-порт {{net.profile.nas}} с портом 1 этой точки.{% if s.wireless_link %} Оставьте кабель до завершения настройки Wi-Fi.{% endif %}{% endif %}</div>
+{% if not s.setup_ready and s.material %}<a class="event" href="/desk/devices/{{s.key}}/setup/">Установить конфигурацию →</a>
+{% elif s.universal and not s.role_ready %}<div class="waiting" data-progress>{% if job.result and job.result != 'Ожидание устройства. Проверьте питание и кабель.' %}<p>{{job.result}}</p>{% elif s.role == 'gateway' %}Вставьте кабель интернета в порт 1 и дождитесь статуса «В сети».{% else %}{% with router=net.profile %}Соедините свободный LAN-порт маршрутизатора {{router.label|default:router.nas}}{% if router.label and router.label != router.nas %} <small>· {{router.nas}}</small>{% endif %} с портом 1 этой точки.{% endwith %}{% if s.wireless_link %} Оставьте кабель до завершения настройки Wi-Fi.{% endif %}{% endif %}</div>
 {% elif s.wireless_link and s.role_ready and s.online and s.cable_attached %}<p class="cable-done" data-progress>Можно отключить кабель. Поставьте точку в зоне уверенного приёма Wi-Fi маршрутизатора.</p>
 {% elif s.wireless_link and not s.online %}<p data-progress>Поставьте точку ближе к маршрутизатору. Если связь не восстановится, подключите кабель к порту 1.</p>
 {% elif job and not job.completed or job and not job.success %}<p role="status">{{job.result|default:"Применение настроек…"}}</p>{% endif %}
@@ -24,6 +24,7 @@
 <div id="changes" hidden><button name="action" value="save">Сохранить</button></div>
 </form>
 </section>
+{% if s.material and s.setup_ready %}<a class="crumb" href="/desk/devices/{{s.key}}/setup/">{% if s.role_ready %}Конфигурация после сброса устройства{% else %}Файл и инструкция по установке{% endif %} →</a>{% endif %}
 <script src="/static/wan.js?v={{ASSET_VERSION}}" defer></script>
 
 {% endblock %}

@@ -354,3 +354,8 @@ class Traffic(m.Model):
     up=m.PositiveBigIntegerField(default=0)
     class Meta:unique_together=('visit','hour')
 
+
+from .products import Product,ProductSpec
+from .shop.models import Basket,Order,OrderEvent,OrderManager,ManagerInvite,PushDevice,OrderNotice,StockHold,PushKey
+from .shipping_sync import OfficeCache
+

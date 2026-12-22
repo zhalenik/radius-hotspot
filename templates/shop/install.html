@@ -1,0 +1,21 @@
+<section class="panel manager-app" data-manager-app data-public-key="{{public_key|default:''}}" data-push-enabled="{{role.push|yesno:'1,0'}}">
+  <div class="app-option" data-install-option>
+    <div>
+      <h2>Приложение «Эфир Заказы»</h2>
+      <p>Открывайте заказы с главного экрана.</p>
+    </div>
+    <button class="light" type="button" data-install-app aria-controls="app-install-help" aria-expanded="false">Установить</button>
+    <div id="app-install-help" hidden>
+      <p data-ios-help>В Safari нажмите «Поделиться» → «На экран „Домой“». Выберите «Открыть как веб-приложение», если есть такой пункт, и нажмите «Добавить».</p>
+      <p data-browser-help>Откройте меню браузера и выберите «Установить приложение» или «Добавить на главный экран».</p>
+    </div>
+  </div>
+  <div class="app-option">
+    <div>
+      <h2>Push-уведомления</h2>
+      <p data-push-state aria-live="polite">{% if has_device and role.push %}Проверяем подписку на этом устройстве…{% else %}О новых заказах и обращениях покупателей.{% endif %}</p>
+    </div>
+    <button class="light" type="button" data-toggle-push disabled>Включить</button>
+  </div>
+  {{device_keys|json_script:"manager-device-keys"}}
+</section>

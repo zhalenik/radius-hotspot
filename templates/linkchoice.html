@@ -1,4 +1,4 @@
-<label class="link-choice">Как соединить с {{site.nas}}
+<label class="link-choice">Как соединить с маршрутизатором
 <select id="ap-link"><option value="cable">По кабелю</option><option value="wifi">По Wi-Fi</option></select></label>
-<p id="cable-hint">Соедините свободный LAN-порт маршрутизатора с портом 1 новой точки. Оставьте кабель подключённым.</p>
-<p id="wifi-hint" hidden>По Wi-Fi скорость будет ниже. Для настройки временно подключите порт 1 точки к LAN-порту маршрутизатора.</p>
+<p id="cable-hint">Соедините свободный LAN-порт маршрутизатора <b>{{site.label|default:site.nas}}{% if site.label and site.label != site.nas %} <small>· {{site.nas}}</small>{% endif %}</b> с портом 1 новой точки. Оставьте кабель подключённым.</p>
+<p id="wifi-hint" hidden>По Wi-Fi скорость будет ниже. Для настройки соедините свободный LAN-порт маршрутизатора <b>{{site.label|default:site.nas}}{% if site.label and site.label != site.nas %} <small>· {{site.nas}}</small>{% endif %}</b> с портом 1 новой точки. Дождитесь сообщения «Можно отключить кабель».</p>

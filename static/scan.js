@@ -44,7 +44,7 @@ function syncLink(){
  for(const el of document.querySelectorAll('dialog input[name=link]'))el.value=apLink.value;
  for(const el of document.querySelectorAll('[data-link-summary]'))el.textContent='Точка доступа · '+(wifi?'Wi-Fi':'Кабель');
 }
-if(apLink&&location.hash==='#extend')document.querySelector('#extend').open=true;
+const extend=document.querySelector('#extend');
 apLink?.addEventListener('change',syncLink);
 window.addEventListener('pageshow',syncLink);
 syncLink();
@@ -73,13 +73,25 @@ if(choice)(choice.onchange=()=>{
  host.hidden=choice.value!=='private';
  field.hidden=host.hidden;field.querySelector('input').required=!field.hidden;
 })();
-if(/^#[\w-]{20,64}$/.test(location.hash)){
- sessionStorage.setItem('efir-key',location.hash.slice(1));history.replaceState(null,'',location.pathname);
-}
-const saved=sessionStorage.getItem('efir-key');
-if(saved&&bind){
- bind.elements.code.value=saved;hint.textContent='Проверьте сеть и подтвердите привязку.';
- if(apLink){document.querySelector('#extend').open=true;document.querySelector('#devices').scrollIntoView();document.querySelector('[data-open=scan]').textContent='Привязать по коду';}
- else scanner.showModal();
+function openSetup(){
+ if(extend&&location.hash==='#extend'){
+  if(!extend.open)extend.showModal();
+  history.replaceState(null,'',location.pathname+location.search);
+ }
+ if(/^#[\w-]{20,64}$/.test(location.hash)){
+  sessionStorage.setItem('efir-key',location.hash.slice(1));
+  history.replaceState(null,'',location.pathname+location.search);
+ }
+ const saved=sessionStorage.getItem('efir-key');
+ if(!saved||!bind)return;
+ stop();
+ bind.elements.code.value=saved;
+ hint.textContent='Проверьте сеть и подтвердите привязку.';
+ if(extend){
+  if(!extend.open)extend.showModal();
+  document.querySelector('[data-open=scan]').textContent='Привязать по коду';
+ }else if(!scanner.open)scanner.showModal();
  sessionStorage.removeItem('efir-key');
 }
+window.addEventListener('hashchange',openSetup);
+openSetup();

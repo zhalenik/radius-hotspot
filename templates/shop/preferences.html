@@ -1,0 +1,13 @@
+{% extends "shop/base.html" %}{% block shop %}
+<h1>Уведомления о заказах</h1>
+<div class="sh-columns">
+<div>{% include 'shop/install.html' %}</div>
+<form method="post" class="panel stack">{% csrf_token %}
+<h2>Сообщения</h2>
+{% if failed %}<p>Проверьте канал {{failed.channel}}. Последняя ошибка отправки {{failed.event.created|date:"d.m H:i"}}.</p>{% endif %}
+<label><input name="mail" type="checkbox" {% if role.email %}checked{% endif %}>Электронная почта</label>
+<label>Адрес в профиле<input type="email" name="email" value="{{user.email}}" maxlength="254"></label>
+<label><input type="checkbox" name="sms" {% if role.sms %}checked{% endif %}{% if not mobile %} disabled{% endif %}>SMS · {{mobile|default:'Нет подтверждённого номера'}}</label>
+<div class="sh-row sh-model"><span>Бот MAX</span><span>Недоступен</span></div>
+<div class="sh-row sh-model"><span>Бот Telegram</span><span>Недоступен</span></div>
+<button>Сохранить</button></form></div>{% endblock %}

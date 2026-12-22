@@ -1,11 +1,12 @@
-{% extends "base.html" %}{% block content %}
+{% extends "base.html" %}{% block extra_head %}<link rel="stylesheet" href="/static/network.css?v={{ASSET_VERSION}}">{% endblock %}
+{% block content %}
 <small>ОТЧЁТЫ · МСК</small><h1>{% if people %}Клиенты и устройства{% else %}Сессии{% endif %} <em>{{page.paginator.count}}</em></h1>
 {% if people %}<p>По одной записи на каждое устройство клиента. Показан последний вход в выборке.</p>{% endif %}
 <form class="panel filters" method="get">
 <label>Сеть<select name="network"><option value="">Все сети</option>{% for n in networks %}<option value="{{n.key}}" {% if filters.network == n.key %}selected{% endif %}>{{n.label}}</option>{% endfor %}</select></label>
-<label>Точка<select name="site"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if filters.site == s.key %}selected{% endif %}>{{s.nas}}</option>{% endfor %}</select></label>
-<label>Начало с<input type="date" name="start" value="{{filters.start}}"></label>
-<label>По дату<input type="date" name="finish" value="{{filters.finish}}"></label>
+<label>Точка<select name="site"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if filters.site == s.key %}selected{% endif %}>{{s.label|default:s.nas}}{% if s.label and s.label != s.nas %} · {{s.nas}}{% endif %}</option>{% endfor %}</select></label>
+<label>Начало с<span class="date-field"><input type="date" name="start" value="{{filters.start}}"></span></label>
+<label>По дату<span class="date-field"><input type="date" name="finish" value="{{filters.finish}}"></span></label>
 <label>Способ<select name="method"><option value="">Все способы</option>{% for k,v in methods.items %}<option value="{{k}}" {% if filters.method == k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
 <label>Сессия<select name="state"><option value="">Все состояния</option><option value="open" {% if filters.state == 'open' %}selected{% endif %}>В сети</option><option value="closed" {% if filters.state == 'closed' %}selected{% endif %}>Закрыта точно</option><option value="lost" {% if filters.state == 'lost' %}selected{% endif %}>Оценка</option></select></label>
 <label>Телефон<input name="phone" value="{{filters.phone}}" placeholder="{% if user.is_superuser %}+7…{% else %}Последние 4 цифры{% endif %}"></label>
@@ -18,6 +19,6 @@
 <button>Скачать выбранные столбцы ↓</button></form></details>
 <div class="sheet"><table><thead><tr>{% if people %}<th>Действия</th>{% endif %}{% for name in fields.values %}<th>{{name}}</th>{% endfor %}</tr></thead><tbody>
 {% for cells,bid in rows %}<tr>{% if people %}<td>{% if bid %}<form action="/desk/revoke/{{bid}}/" method="post">{% csrf_token %}<button class="light">Отозвать</button></form>{% else %}—{% endif %}</td>{% endif %}
-{% for val in cells %}<td>{% if val == 'В сети' %}<span class="badge">{{val}}</span>{% else %}{{val|default_if_none:'—'}}{% endif %}</td>{% endfor %}</tr>
+{% for val in cells %}<td>{% if forloop.first %}{{val.label|default:val.nas}}{% if val.label and val.label != val.nas %} <small>· {{val.nas}}</small>{% endif %}{% elif val == 'В сети' %}<span class="badge">{{val}}</span>{% else %}{{val|default_if_none:'—'}}{% endif %}</td>{% endfor %}</tr>
 {% empty %}<tr><td colspan="12">Нет записей. Измените фильтры.</td></tr>{% endfor %}</tbody></table></div>
 <div class="tools">{% if page.has_previous %}<a href="?{{query}}&page={{page.previous_page_number}}">← Назад</a>{% endif %} Страница {{page.number}} из {{page.paginator.num_pages}} {% if page.has_next %}<a href="?{{query}}&page={{page.next_page_number}}">Далее →</a>{% endif %}</div>{% endblock %}

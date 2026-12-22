@@ -61,11 +61,11 @@ async function refreshCounters(){
    net.lastChild.textContent=s.connected?(s.internet?'Интернет есть':'Нет интернета'):(s.seen?'Нет связи':'Связь не проверена');
    badge.classList.toggle('muted',!s.open);
    badge.textContent=s.open?'Вход открыт':!s.allowed?'Вход закрыт':s.connected&&!s.ready?'Wi-Fi выключен':'Вход недоступен';
-   const wifi=el.querySelector('.wifi');
-   if(wifi){
-    wifi.textContent=s.name;
-    if(wifi.nextSibling)wifi.nextSibling.textContent=' · Проверка '+s.seen;
-   }
+   el.querySelector('.point-seen').textContent=s.seen?'Проверка '+s.seen:'';
+  }
+  for(const card of document.querySelectorAll('.network-group')){
+   const count=card.querySelector('[data-count]');
+   if(count)count.textContent=card.querySelectorAll('.point .net.up').length;
   }
  }catch{}
 }

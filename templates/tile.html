@@ -1,4 +1,17 @@
-{% load tz %}<a class="panel point tile" data-point="{{s.key}}" href="/desk/devices/{{s.key}}/"><div class="headline"><div class="net {% if s.online %}up{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2q-10 10 0 20q10-10 0-20"/></svg>{% if s.connected %}{% if s.internet %}Интернет есть{% else %}Нет интернета{% endif %}{% elif s.seen %}Нет связи{% else %}Связь не проверена{% endif %}</div>
-<span class="badge {% if not s.open_now %}muted{% endif %}">{% if s.open_now %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% elif s.connected and not s.wifi_ready %}Wi-Fi выключен{% else %}Вход недоступен{% endif %}</span></div>
-<h2>{{s.nas}}</h2>{% if s.label and s.label != s.nas %}<div class="tile-label">{{s.label}}</div>{% endif %}<p>{% if s.wifi_name %}SSID · <span class="wifi">{% if network.host_id %}{{network.ssid}}{% else %}{{s.wifi_name}}{% endif %}</span>{% else %}Сеть не настроена{% endif %}{% if s.seen %} · Проверка {% timezone s.zone %}{{s.seen|date:"d.m H:i"}}{% endtimezone %}{% endif %}</p>
-<div class="headline"><small>{% if network.host_id %}{{network.label}} · Дополнительная сеть{% else %}{% if s.network.label != s.label %}{{s.network.label|default:"Ожидает привязки"}} · {% endif %}{{s.get_role_display}}{% endif %}</small><b>↗</b></div></a>
+{% load tz %}<a class="point network-point" data-point="{{s.key}}" href="/desk/devices/{{s.key}}/">
+  <span class="point-name">
+    <strong>{{s.label|default:s.nas}}</strong>
+    {% if s.label and s.label != s.nas %}<small>{{s.nas}}</small>{% endif %}
+  </span>
+  <span class="point-meta">
+    <span>{{s.get_role_display}}{% if s.role == 'ap' %} · {% if s.wireless_link %}Wi-Fi{% else %}Кабель{% endif %}{% endif %}</span>
+    {% if net %}<span class="point-state{% if s.online %} online{% endif %}">{% if s.online %}В сети{% elif s.universal and not s.role_ready and s.setup_ready %}Настройка{% elif not s.setup_ready and s.material %}Ожидает установки{% else %}Нет связи{% endif %}</span>
+    {% else %}<span class="point-seen">{% if s.seen %}Проверка {% timezone s.zone %}{{s.seen|date:"d.m H:i"}}{% endtimezone %}{% endif %}</span>{% endif %}
+  </span>
+  {% if not net %}
+  <span class="point-status">
+    <span class="net {% if s.online %}up{% endif %}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2q-10 10 0 20q10-10 0-20"/></svg>{% if s.connected %}{% if s.internet %}Интернет есть{% else %}Нет интернета{% endif %}{% elif s.seen %}Нет связи{% else %}Связь не проверена{% endif %}</span>
+    {% with open=s.open_now %}<span class="badge {% if not open %}muted{% endif %}">{% if open %}Вход открыт{% elif not s.lifetime %}Вход закрыт{% elif s.connected and not s.wifi_ready %}Wi-Fi выключен{% else %}Вход недоступен{% endif %}</span>{% endwith %}
+  </span>
+  {% endif %}
+</a>
