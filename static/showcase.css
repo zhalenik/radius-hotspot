@@ -95,10 +95,12 @@
 .screenshot img{width:100%;height:auto}
 .showcase button.screenshot{border-radius:18px;overflow:hidden;cursor:zoom-in;box-shadow:0 16px 35px #061e1940}
 .screenshot span{position:absolute;right:12px;bottom:12px;background:var(--lime);color:var(--forest);width:45px;height:45px;border-radius:50%;display:grid;place-items:center;line-height:1;font-size:25px}
-.policies{grid-template-columns:1fr 1fr;gap:7%;border-top:1px solid #41655b;padding-top:46px;align-items:start}
-.policies>div{display:flex;align-items:flex-start;gap:24px}
+.policies{grid-template-columns:repeat(3,minmax(0,1fr));gap:4%;border-top:1px solid #41655b;padding-top:46px;align-items:start}
+.policies>div{display:flex;align-items:flex-start;gap:18px}
+.policies .data-protection a{display:inline-block;margin-top:12px;color:var(--lime);font-size:15px;line-height:1.55;text-decoration:underline;text-underline-offset:4px}
+.policies .data-protection a:hover{color:white}
 .policies svg{width:44px;flex:none;stroke:var(--lime);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
-.policies h3{font-weight:550;margin-bottom:12px;line-height:1.2}
+.policies h3{font-size:clamp(21px,1.58vw,25px);font-weight:550;margin-bottom:12px;line-height:1.2}
 .policies p{font-size:16px}
 .branded{grid-template-columns:1.12fr .88fr;gap:6%;padding:clamp(80px,8vw,130px) 0}
 .branded .brand-copy{min-width:0}
@@ -193,6 +195,9 @@
  .hero{grid-template-columns:1.15fr .85fr;gap:3%}
  .hero h1{font-size:6.42vw}
  .connection,.branded{gap:5%}
+ .policies{gap:3%}
+ .policies>div{display:grid;gap:15px}
+ .policies svg{width:36px}
  .welcome-page .wrap{width:91%}
  .showcase .action{padding:14px 21px;gap:15px;font-size:16px}
  .gear-buy button.action{font-size:14px;min-height:43px;padding:9px 17px}
@@ -217,7 +222,10 @@
  .showcase button.tour{padding:16px}
  .tour span{font-size:14px}
  .demo-section{gap:3%;margin:38px 0;grid-template-columns:.85fr 1.9fr}
- .policies{gap:5%}.policies>div{gap:14px}.policies svg{width:33px}
+ .policies{grid-template-columns:1fr 1fr;gap:32px 5%}
+ .policies>div{display:flex;gap:14px}.policies svg{width:33px}
+ .policies .data-protection{grid-column:1/-1}
+ .data-protection p{max-width:none}
  .price-offer{padding:35px;gap:6%}
  .gear-item h3{font-size:20px;margin-top:22px}
  .gear-item ul{font-size:14px}
