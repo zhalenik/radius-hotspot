@@ -45,6 +45,20 @@ def correct_radio(item,master):
     # RouterOS 7 can return either the interface name or its internal ID.
     return item.get('master-interface') in ({master.get('name'),master.get('.id')}-{None,''})
 
+def verify_radio(api,master,name,ssid):
+    import time
+    found=rows(api,WIFI,'ssid,security-profile,disabled,master-interface,disable-running-check',name=name)
+    if len(found)!=1 or found[0].get('disabled',True) or found[0].get('ssid')!=ssid or found[0].get('security-profile')!=name or not correct_radio(found[0],master):
+        raise ValueError('Не удалось проверить Wi-Fi.')
+    # An idle virtual AP otherwise marks DHCP invalid until the first station joins.
+    for attempt in range(6):
+        server=rows(api,DHCP,'disabled,invalid',name=name,interface=name)
+        if len(server)==1 and not server[0].get('disabled',True) and not server[0].get('invalid',True):
+            status=list(api(WIFI+'/monitor',numbers=name,once=''))
+            if status and status[0].get('status')=='running-ap':return
+        if attempt<5:time.sleep(2)
+    raise ValueError('Сеть ещё не готова к подключению.')
+
 def set_wifi(api,net):
     site=net.host
     name=marker(net)
@@ -56,15 +70,12 @@ def set_wifi(api,net):
     if not master or master[0].get('disabled') or master[0].get('mode')!='ap-bridge' or ssid==master[0].get('ssid'):
         raise ValueError('Проверьте радиомодуль и SSID.')
     if net.on_air:
-        for path,fields in ((SEC,{'wpa2-pre-shared-key':password}),(WIFI,{'ssid':ssid,'disabled':'no'})):
+        for path,fields in ((SEC,{'wpa2-pre-shared-key':password}),(WIFI,{'ssid':ssid,'disabled':'no','disable-running-check':'yes'})):
             current=tagged(api,path,name)
             if len(current)!=1:raise ValueError('Не найден интерфейс.')
             invoke(api,path+'/set',**{'.id':current[0]['.id'],**fields})
     else:
         existing={p:{r['comment']:r for r in tagged(api,p,name)} for p in PATHS}
-        live=rows(api,WIFI,'ssid,security-profile,disabled,master-interface',name=name)
-        if live and not live[0].get('disabled',True) and live[0].get('ssid')==ssid and live[0].get('security-profile')==name and correct_radio(live[0],master[0]) and name+'/server' in existing[DHCP]:
-            return
         occupied=[ipaddress.ip_network(r['dst-address'],strict=False) for r in rows(api,'/ip/route','dst-address')
                   if 'dst-address' in r and r['dst-address']!='0.0.0.0/0']
         own=None
@@ -85,7 +96,7 @@ def set_wifi(api,net):
         add(SEC,'key',name=name,mode='dynamic-keys',authentication_types='wpa2-psk',unicast_ciphers='aes-ccm',
             group_ciphers='aes-ccm',wpa2_pre_shared_key=password)
         add(WIFI,'ap',name=name,master_interface=site.radio_name,security_profile=name,ssid=ssid,mode='ap-bridge',
-            disabled='yes',default_forwarding='no',wps_mode='disabled')
+            disabled='yes',default_forwarding='no',wps_mode='disabled',disable_running_check='yes')
         # Insert all rules before pre-existing rules, in their declared order.
         first=next((r['.id'] for r in rows(api,V4,'.id,dynamic,comment') if not r.get('dynamic') and not r.get('comment','').startswith(name+'/')),None)
         if not first:raise ValueError('Нужен настроенный межсетевой экран.')
@@ -108,10 +119,8 @@ def set_wifi(api,net):
         add(DHCP+'/network','lease',address=cidr,gateway=gw,dns_server='1.1.1.1,8.8.8.8')
         add(DHCP,'server',name=name,interface=name,address_pool=name,lease_time='2h',disabled='no')
         w=tagged(api,WIFI,name)[0]
-        invoke(api,WIFI+'/set',**{'.id':w['.id'],'disabled':'no','ssid':ssid})
-    found=rows(api,WIFI,'ssid,security-profile,disabled,master-interface',name=name)
-    if not found or found[0].get('disabled',True) or found[0].get('ssid')!=ssid or found[0].get('security-profile')!=name or not correct_radio(found[0],master[0]):
-        raise ValueError('Не удалось проверить Wi-Fi.')
+        invoke(api,WIFI+'/set',**{'.id':w['.id'],'disabled':'no','ssid':ssid,'disable-running-check':'yes'})
+    verify_radio(api,master[0],name,ssid)
 
 def apply_radio(job):
     net=Network.objects.filter(key=job.value,host=job.site,mode='private',syncing=True).first()

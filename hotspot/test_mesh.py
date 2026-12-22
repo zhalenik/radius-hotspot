@@ -45,6 +45,22 @@ class Mesh(SimpleTestCase):
         self.assertEqual(self.root.items[EOIP][0]['local-address'],self.api.items[EOIP][0]['remote-address'])
         self.api.items[WIFI][0]['running']=False
         self.assertFalse(linked(self.api,self.site))
+    @patch('time.sleep')
+    def test_private_radio_requires_valid_dhcp_and_broadcast(self,sleep):
+        from .shared import verify_radio,DHCP
+        radio={'name':'wlan1','.id':'*7'}
+        self.api.add(WIFI,name='extra',ssid='Staff',**{'security-profile':'extra','master-interface':'*7'})
+        pool=self.api.add(DHCP,name='extra',interface='extra',invalid=True)
+        with self.assertRaises(ValueError):verify_radio(self.api,radio,'extra','Staff')
+        pool['invalid']=False
+        def monitor(api,path,**options):
+            self.assertEqual(path,WIFI+'/monitor')
+            return [{'status':'running-ap','registered-clients':0}]
+        with patch.object(Router,'__call__',monitor):
+            verify_radio(self.api,radio,'extra','Staff')
+        with patch.object(Router,'__call__',return_value=[{'status':'disabled'}]):
+            with self.assertRaises(ValueError):verify_radio(self.api,radio,'extra','Staff')
+
     def test_master_reference(self):
         from .shared import correct_radio
         radio={'name':'wlan1','.id':'*7'}

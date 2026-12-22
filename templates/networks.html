@@ -14,9 +14,9 @@
 <button>Создать сеть</button></form></dialog>
 {% else %}<a href="/desk/networks/" class="crumb">← Сети</a><div class="headline"><h1>{{net.label}}</h1><span class="badge">{{net.get_mode_display}}</span></div>
 {% include 'nettabs.html' %}
-{% if net.syncing %}<p role="status">{% if net.removing %}Удаляем сеть с маршрутизатора…{% else %}Применяем настройки. Дождитесь подтверждения от маршрутизатора. На старых моделях это может занять несколько минут. Страница обновится автоматически.{% endif %}</p>
+{% if net.syncing %}<p role="status">{% if net.removing %}Удаляем сеть с маршрутизатора…{% else %}Настраиваем Wi-Fi. Обычно это занимает несколько минут.{% endif %}</p>
 {% elif net.failed %}<p role="status">Маршрутизатор не подтвердил операцию. Проверьте подключение и повторите {% if net.removing %}удаление{% else %}сохранение{% endif %}.</p>
-{% elif net.host_id and net.on_air %}<p role="status">Сеть настроена на {{net.host.nas}} · WPA2 · Без портала</p>{% endif %}<div class="cards"><section class="panel stack"><h2>Параметры сети</h2>
+{% elif net.host_id and net.on_air %}<p class="radio-ready">{{net.host.nas}} · WPA2 · Без авторизации на портале</p>{% endif %}<div class="cards"><section class="panel stack"><h2>Параметры сети</h2>
 <form method="post" class="stack">{% csrf_token %}<label>Название в кабинете<input name="label" value="{{net.label}}" required maxlength="80"></label><label>Имя Wi-Fi · SSID<input name="ssid" required maxlength="32" value="{{net.ssid}}"></label>
 {% if net.mode == 'private' %}<label>Новый пароль Wi-Fi<input type="password" name="passphrase" autocomplete="new-password" minlength="8" maxlength="63" placeholder="Оставьте пустым для сохранения"></label>{% endif %}
 {% if net.mode == 'private' and site.virtual and not net.host_id %}{% include 'radiochoice.html' %}{% endif %}

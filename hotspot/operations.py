@@ -84,8 +84,9 @@ def read_hardware(api,site,state):
         if value and value.casefold() not in ('unknown','n/a','none','false') and value.casefold() not in [p.casefold() for p in parts]:
             parts.append(value)
     state['hardware_checked']=now
-    if parts and not (len(parts)==1 and site.hardware.endswith(')') and (site.hardware.startswith(parts[0]+' (') or site.hardware.endswith('('+parts[0]+')'))):
-        state['hardware']=parts[0]+(f' ({parts[1]})' if len(parts)>1 else '')
+    if not parts:return
+    if len(parts)==1 and parts[0] in site.hardware.removesuffix(')').split(' ('):return
+    state['hardware']=parts[0]+(f' ({parts[1]})' if len(parts)>1 else '')
 
 def check(site):
     state=dict(reachable=False,internet=False,wifi_ready=False)
