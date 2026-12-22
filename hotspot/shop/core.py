@@ -62,12 +62,27 @@ def summary(cart, paying=False, lock=False):
                 subtotal=subtotal, discount=subtotal-total, total=total)
 
 
+def stock_notice(stock):
+    last = stock % 10
+    if 11 <= stock % 100 <= 14:
+        noun = 'товаров'
+    elif last == 1:
+        noun = 'товар'
+    elif 2 <= last <= 4:
+        noun = 'товара'
+    else:
+        noun = 'товаров'
+    return f'В наличии на складе только {stock} {noun}'
+
+
 @transaction.atomic
 def change(cart, action, key='', value=''):
     cart = Basket.objects.select_for_update().get(pk=cart.pk)
     items = cart.items
     if action == 'clear':
         items.clear()
+    elif action == 'remove_selected':
+        cart.items = {k: entry for k, entry in items.items() if not entry['selected']}
     elif action == 'remove':
         items.pop(key,None)
     elif action == 'select' and key in items:
@@ -76,16 +91,20 @@ def change(cart, action, key='', value=''):
         if not key.isascii() or not key.isdigit() or len(key)>12 or key != str(int(key)):
             raise ValueError('Проверьте товар.')
         p = products([key],True).get(key)
+        stock = p.stock if p else 0
         if action == 'add':
             qty = items.get(key,{}).get('qty',0)+1
         else:
-            if key not in items or not value.isdigit() or len(value)>8:
+            if key not in items or not value.isascii() or not value.isdigit():
                 raise ValueError('Проверьте количество.')
+            value = value.lstrip('0')
+            if not value:
+                raise ValueError('Проверьте количество.')
+            if len(value)>len(str(stock)):
+                raise ValueError(stock_notice(stock))
             qty = int(value)
-        if not p or not p.stock:
-            raise ValueError('Товара больше нет в наличии.')
-        if not 1 <= qty <= p.stock:
-            raise ValueError(f'На складе {p.stock} шт.')
+        if qty > stock:
+            raise ValueError(stock_notice(stock))
         items[key] = dict(qty=qty, selected=action=='add' or items[key]['selected'])
     else:
         raise ValueError('Обновите корзину.')

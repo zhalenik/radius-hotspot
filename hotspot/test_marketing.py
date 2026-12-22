@@ -55,7 +55,10 @@ class MarketingTests(TestCase):
                      'Быстрый старт: настройка не требует специальных навыков, занимает несколько минут.'):
             self.assertContains(page,text)
         cards=re.findall(r'<article class="gear-item">(.*?)</article>',page.content.decode(),re.S)
-        self.assertTrue(cards)
+        self.assertEqual(len(cards), 5)
+        self.assertContains(page, 'Одна сеть на два зала')
+        self.assertContains(page, 'Mesh Эфира', count=5)
+        self.assertContains(page, 'только 5 ГГц')
         for card in cards:
             self.assertIn('Устройство предварительно настроено',card)
         for old in ('У гостей появится своя сеть','В кофейне «Полдень» это скидка',

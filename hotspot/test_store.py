@@ -66,6 +66,57 @@ class StoreTests(TestCase):
         core.change(self.cart,'add',str(other.pk))
         self.assertFalse(core.change(self.cart,'clear')['rows'])
 
+    def test_remove_selected_uses_locked_basket_even_for_unavailable_items(self):
+        sold, hidden, retained = [str(Product.objects.create(
+            model=sku,title=sku,price=100,stock=1).pk) for sku in ('Sold','Hidden','Retained')]
+        for key in (self.key, sold, hidden, retained):
+            core.change(self.cart,'add',key)
+        self.cart.refresh_from_db()
+        core.change(self.cart,'select',retained,'0')
+        Product.objects.filter(pk=sold).update(stock=0)
+        Product.objects.filter(pk=hidden).update(active=False)
+        # A stale client can neither specify other keys nor clear another basket.
+        other = core.basket(self.other,self.org)
+        core.change(other,'add',self.key)
+        path = '/desk/store/cart/'
+        data = dict(action='remove_selected',cart=self.cart.pk,id=retained)
+        self.assertEqual(self.client.post(path,dict(data,cart=other.pk)).status_code,400)
+        response = self.client.post(path,data)
+        self.assertEqual(response.status_code,200)
+        result = response.json()
+        self.assertEqual([row['id'] for row in result['rows']],[int(retained)])
+        self.assertEqual((result['count'],result['selected'],result['total']),(1,[],0))
+        self.cart.refresh_from_db()
+        self.assertEqual(self.cart.items,{retained:dict(qty=1,selected=False)})
+        self.assertEqual(core.change(self.cart,'remove_selected'),result)
+        other.refresh_from_db()
+        self.assertEqual(other.items,{self.key:dict(qty=1,selected=True)})
+
+    def test_stock_notice_on_add_and_quantity(self):
+        path = '/desk/store/cart/'
+        data = dict(cart=self.cart.pk,id=self.key)
+        core.change(self.cart,'add',self.key)
+        for stock,noun in ((0,'товаров'),(1,'товар'),(2,'товара'),(4,'товара'),(5,'товаров'),
+                           (11,'товаров'),(12,'товаров'),(14,'товаров'),(21,'товар'),
+                           (22,'товара'),(101,'товар'),(111,'товаров'),(114,'товаров')):
+            Product.objects.filter(pk=self.key).update(stock=stock)
+            if stock:
+                core.change(self.cart,'quantity',self.key,str(stock))
+            for action in ('add','quantity'):
+                with self.subTest(stock=stock,action=action):
+                    response=self.client.post(path,dict(data,action=action,value=stock+1))
+                    self.assertEqual(response.status_code,400)
+                    result=response.json()
+                    self.assertEqual(result['error'],f'В наличии на складе только {stock} {noun}')
+                    self.assertEqual(result['cart']['count'],stock or 1)
+                    self.assertEqual(result['cart']['rows'][0]['stock'],stock)
+        Product.objects.filter(pk=self.key).update(stock=3)
+        self.assertEqual(core.change(self.cart,'quantity',self.key,'3')['count'],3)
+        with self.assertRaisesMessage(ValueError,'В наличии на складе только 3 товара'):
+            core.change(self.cart,'quantity',self.key,'9'*100)
+        with self.assertRaisesMessage(ValueError,'Проверьте количество.'):
+            core.change(self.cart,'quantity',self.key,'0')
+
     def test_one_left_and_repeated_payment(self):
         second = core.basket(self.other,self.org)
         data,other = self.ready(),self.ready(second)

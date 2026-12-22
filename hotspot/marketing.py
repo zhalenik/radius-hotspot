@@ -10,8 +10,10 @@ def offers():
 
 def pricing():
     plans=list(offers())
+    trial_points=Plan.objects.filter(trial=True,archived=False).values_list('point_limit',flat=True).first()
     return dict(plans=plans, subscription=plans[0] if plans else None,
-                trial_available=Plan.objects.filter(trial=True,archived=False).exists())
+                mesh_plan=next((p for p in plans if p.mesh and p.point_limit > 1),None),
+                trial_available=trial_points is not None, trial_points=trial_points)
 
 
 def start_context(request):
@@ -26,7 +28,7 @@ def start_context(request):
 def landing_page(request):
     products=(Product.objects.filter(active=True).defer('photo')
               .annotate(sold_out=Case(When(stock=0,then=Value(1)),default=Value(0),output_field=IntegerField()))
-              .order_by('sold_out','price','pk').prefetch_related('specs')[:3])
+              .order_by('sold_out','price','pk').prefetch_related('specs')[:6])
     for p in products:
         p.highlights=[s for s in p.specs.all() if s.key][:3]
     screens=[dict(id='dashboard',title='Обзор гостевой сети'),dict(id='sessions',title='Таблица сессий')]

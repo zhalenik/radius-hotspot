@@ -123,19 +123,33 @@
 .showcase button.phone{display:inline-flex;align-items:center;gap:7px;cursor:zoom-in;font-size:clamp(15px,1.3vw,18px);font-weight:550;padding:7px 0;border-bottom:1px solid #6c897b}
 .showcase button.phone:hover{border-color:var(--forest);color:#31604e}
 .price-offer,.price-block{background:var(--citrus);color:var(--forest);border-radius:30px}
-.price-offer{padding:clamp(38px,5vw,75px);grid-template-columns:1fr 1fr;gap:9%}
+.price-offer{padding:clamp(35px,4vw,60px);grid-template-columns:.9fr 1.55fr;gap:5%}
 .price-offer p{max-width:455px;color:inherit}
 .price-offer .action{margin-top:32px}
 .price-offer .overline:before,.price-block .overline:before{background:var(--forest)}
-.big-price{font-size:clamp(36px,3.55vw,57px);font-weight:620;letter-spacing:-.062em;line-height:1.08;font-variant-numeric:tabular-nums}
-.big-price span{font-size:18px;letter-spacing:-.015em;font-weight:470;white-space:nowrap}
-.showcase .price-features{margin:23px 0 0;padding:0;list-style:none}
-.showcase .price-features li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #abc699;padding:12px 0;letter-spacing:-.018em}
+.price-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(228px,100%),1fr));gap:14px}
+.price-lead{padding:clamp(17px,1.65vw,26px);border-radius:20px;background:#ffffffa6;overflow-wrap:anywhere}
+.price-lead:has(.mesh-cap){background:var(--forest);color:white}
+.showcase .price-lead .overline{font-size:16px;letter-spacing:-.02em;margin-bottom:12px}
+.price-lead .overline::before{display:none}
+.big-price{font-size:clamp(33px,3.15vw,47px);font-weight:620;letter-spacing:-.062em;line-height:1.08;font-variant-numeric:tabular-nums}
+.big-price span{font-size:16px;letter-spacing:-.015em;font-weight:470;white-space:nowrap}
+.showcase .price-features{margin:20px 0 0;padding:0;list-style:none}
+.showcase .price-features li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #103c3226;padding:10px 0;font-size:15px;letter-spacing:-.018em}
+.showcase .price-lead:has(.mesh-cap) li{border-color:#ffffff36}
+.mesh-cap{display:flex;align-items:center;gap:9px;margin-top:8px;font-size:14px;line-height:1.3}
+.mesh-cap strong{background:var(--lime);color:var(--forest);padding:4px 8px;border-radius:8px;font-weight:600}
 .price-features b{font-weight:610}
-.showcase .trial-info{display:flex;align-items:flex-start;gap:8px;color:var(--forest);font-size:clamp(16px,1.25vw,19px);font-weight:550;line-height:1.4;margin:16px 0}
+.showcase .trial-info{display:flex;align-items:flex-start;gap:8px;color:var(--forest);font-size:clamp(16px,1.25vw,19px);font-weight:550;line-height:1.4;margin:18px 0 0;max-width:none}
 .trial-info svg{flex:none}
 .showcase .plan-note{margin:14px 0 0;font-size:15px;color:#305343}
 .gear{padding:clamp(70px,8vw,130px) 0}
+.gear-item .mesh-mark{margin-bottom:15px}
+.gear-grid .mesh-guide{background:var(--forest);color:var(--lime);padding:clamp(22px,2.4vw,36px);border-radius:24px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:18px}
+.gear-grid .mesh-guide svg{width:100%;max-height:150px;margin:0 auto 10px}
+.gear-grid .mesh-guide h3{line-height:1.13;color:#fff;font-size:clamp(26px,2.1vw,36px);letter-spacing:-.04em}
+.gear-grid .mesh-guide p{font-size:16px;line-height:1.45;color:#e3ede8;margin:0}
+.gear-grid .mesh-guide a{font-weight:620;font-size:15px;color:var(--lime);text-decoration:underline;text-underline-offset:4px;margin-top:8px}
 .gear-heading{align-items:flex-end;justify-content:space-between;gap:24px}
 .gear-heading p{max-width:422px}
 .gear-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:20px;margin-top:45px}
@@ -181,18 +195,19 @@
 .intro .overline{margin-bottom:13px;font-size:13px}
 .intro p{margin:0 0 11px}
 .intro .law-note{margin-top:24px;padding:0 2px}
-.intro-grid{grid-template-columns:1fr .95fr;gap:6%;margin:36px 0;align-items:start}
+.intro-grid{grid-template-columns:.95fr 1.25fr;gap:5%;margin:36px 0;align-items:start}
 .showcase .journey{list-style:none;padding:0;margin:0;counter-reset:step;display:grid;gap:21px}
 .journey li{counter-increment:step;display:flex;gap:15px;align-items:start}
 .journey li:before{content:counter(step);display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--forest);color:white;font-weight:600}
 .showcase .journey h3{margin:3px 0 7px;font-size:19px;letter-spacing:-.03em;line-height:1.26}
 .showcase .journey p{font-size:15px;margin-bottom:0}
 .showcase .law-note .journey{padding:9px 0 24px}
-.intro .price-block{padding:26px 30px;border-radius:22px}
-.intro .big-price{font-size:38px}
-.intro .price-features{margin:18px 0}
+.intro .price-block{padding:22px;border-radius:22px}
+.intro .price-lead{padding:17px}
+.intro .big-price{font-size:33px}
+.intro .price-features{margin:18px 0 0}
 .intro .price-features li{padding:8px 0}
-.intro .show-link{display:inline-block;font-size:14px;font-weight:560}
+.intro .show-link{display:inline-block;font-size:14px;font-weight:560;margin-top:15px}
 .intro-action{display:flex;gap:20px 36px;align-items:center;flex-wrap:wrap}
 .intro-welcome .action{margin-top:13px;border-radius:17px;font-size:16px;max-width:100%;padding:16px 21px;line-height:1.35}
 .intro-welcome .action span:first-child{text-wrap:balance}
@@ -200,6 +215,9 @@
 .intro-action>div{display:flex;flex-wrap:wrap;gap:16px 24px;font-size:15px}
 
 @media(max-width:1110px){
+ .price-offer{grid-template-columns:minmax(0,1fr);gap:30px}
+ .price-offer h2 br{display:none}
+ .price-offer p{max-width:none}
  .hero{grid-template-columns:1.15fr .85fr;gap:3%}
  .hero h1{font-size:6.42vw}
  .connection,.branded{gap:5%}
@@ -235,7 +253,7 @@
  .policies>div{display:flex;gap:14px}.policies svg{width:33px}
  .policies .data-protection{grid-column:1/-1}
  .data-protection p{max-width:none}
- .price-offer{padding:35px;gap:6%}
+ .price-offer{padding:35px}
  .gear-item h3{font-size:20px;margin-top:22px}
  .gear-item ul{font-size:14px}
  .gear-buy button.action{width:100%}
@@ -286,12 +304,8 @@
  .branded h2{font-size:clamp(32px,8.7vw,46px)}
  .examples{margin-top:12px;gap:1px 19px}
  .price-offer{padding:27px 22px 33px;border-radius:23px}
- .price-offer h2 br{display:none}
  .price-offer h2{font-size:32px}
  .price-offer .action{margin:3px 0 0}
- .price-offer .offer-terms{border-top:1px solid #abc699;padding-top:26px}
- .price-features li{font-size:15px}
- .big-price span{font-size:16px}
  .gear{padding:65px 0}
  .gear-grid{margin-top:24px;gap:14px}
  .gear-item{padding:22px}
@@ -319,6 +333,5 @@
  .hero-actions{justify-content:center}.hero-price strong{display:inline}.hero-price strong:after{content:" · "}
  .showcase dialog h2{font-size:25px}.welcome-page dialog{padding:27px 17px}
  .intro .price-block{padding:18px}
- .intro .big-price{font-size:33px}
 }
 @media(prefers-reduced-motion:no-preference){html:has(.welcome-page){scroll-behavior:smooth;scroll-padding-top:32px}}

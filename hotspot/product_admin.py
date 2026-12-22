@@ -73,11 +73,11 @@ class ProductAdmin(admin.ModelAdmin):
     inlines = [SpecInline]
     list_display = ("preview", "title", "model", "sale_price", "stock", "arrival", "active")
     list_display_links = ("preview", "title")
-    list_filter = ("active",)
+    list_filter = ("active", "mesh_band")
     search_fields = ("title", "model")
     readonly_fields = ("preview", "sale_price")
     fieldsets = (
-        (None, {"fields": ("active", "title", "model", "url", ("preview", "image"))}),
+        (None, {"fields": ("active", "title", "model", "mesh_band", "url", ("preview", "image"))}),
         ("Цена и наличие", {"fields": (("price", "sale_price"), ("stock", "arrival"), "stock_snapshot")}),
         ("Акция", {"fields": ("discount", ("promo_start", "promo_end"))}),
         ("Посылка с упаковкой", {

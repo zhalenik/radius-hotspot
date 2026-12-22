@@ -5,6 +5,7 @@
 <meta name="description" content="Эфир помогает бизнесу выполнять требования 126-ФЗ «О связи» при организации гостевого Wi-Fi. Подтверждение номера по звонку или SMS, учёт устройств и сеансов.">
 <meta name="theme-color" content="#faf9f2"><link rel="icon" href="/static/mark.svg" type="image/svg+xml">
 <link rel="preload" href="/static/type/onest.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/static/mesh.css?v={{ASSET_VERSION}}">
 <link rel="stylesheet" href="/static/showcase.css?v={{ASSET_VERSION}}"><script src="/static/showcase.js?v={{ASSET_VERSION}}" defer></script>
 </head>
 <body class="welcome-page">
@@ -111,6 +112,7 @@
 <div class="gear-photo"><img loading="lazy" src="/desk/store/photo/{{p.pk}}/" width="360" height="225" alt="{{p.title}}">
 {% if p.active_discount %}<b>−{{p.active_discount}}%</b>{% endif %}</div>
 <h3>{{p.title}}</h3>
+{% include 'shop/mesh.html' %}
 <ul>{% for s in p.highlights %}<li>{{s.text}}</li>{% endfor %}</ul>
 <div class="gear-ready">{% include 'marketing/tick.html' %}<span>Устройство предварительно настроено</span></div>
 <div class="gear-buy"><div>{% if p.active_discount %}<s>{{p.price|cash}}</s>{% endif %}<strong>{{p.current_price|cash}}</strong></div>
@@ -118,6 +120,19 @@
 {% if not p.stock and p.arrival %}<small>Поступление {{p.arrival|date:"j E Y"}}</small>{% endif %}
 </article>
 {% endfor %}
+{% if mesh_plan and products|length == 5 %}
+<div class="mesh-guide">
+<svg viewBox="0 0 310 140" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+<g opacity=".18"><circle cx="87" cy="71" r="68"/><circle cx="223" cy="71" r="68"/><circle cx="87" cy="71" r="47"/><circle cx="223" cy="71" r="47"/></g>
+<path d="M104 71h102" stroke-dasharray="4 7" stroke-linecap="round"/>
+<g fill="currentColor"><circle cx="87" cy="71" r="22"/><circle cx="223" cy="71" r="22"/></g>
+<path d="M75 67q12-11 24 0m-20 5q8-7 16 0m-11 5q3-3 6 0m121-10q12-11 24 0m-20 5q8-7 16 0m-11 5q3-3 6 0" stroke="#103c32" stroke-width="3" stroke-linecap="round"/>
+</svg>
+<h3>Одна сеть на два зала</h3>
+<p>Добавьте вторую точку на тарифе «{{mesh_plan.title}}». Название сети и страница входа останутся общими.</p>
+<p>По Wi-Fi соединяются модели одного диапазона. Для разных диапазонов используйте кабель.</p>
+<a href="#plans">Сравнить тарифы ↑</a>
+</div>{% endif %}
 </div></section>{% endif %}
 <section class="launch"><div class="wrap">
 <h2>Уже есть <em>роутер?</em></h2>

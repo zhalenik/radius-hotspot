@@ -34,6 +34,9 @@ class Product(models.Model):
     model = models.CharField("Модель", max_length=96, unique=True)
     url = models.URLField("Страница на сайте производителя", max_length=500)
     photo = models.BinaryField(null=True, blank=True)
+    mesh_band = models.CharField("Mesh Эфира", max_length=4, blank=True, default="", choices=[
+        ("", "Не заявлено"), ("2.4", "Кабель или Wi-Fi 2,4 ГГц"), ("5", "Кабель или Wi-Fi 5 ГГц"),
+    ])
     price = models.PositiveIntegerField("Цена, ₽", validators=[MinValueValidator(1)])
     stock = models.PositiveIntegerField("Остаток, шт.", default=0)
     arrival = models.DateField("Дата поступления", blank=True, null=True)

@@ -26,7 +26,7 @@ def fetch_source(filename, directory):
 
 
 class Command(BaseCommand):
-    help = "Добавить недостающие фото трёх исходных моделей MikroTik в каталог"
+    help = "Добавить недостающие фото моделей MikroTik в каталог"
 
     def add_arguments(self, parser):
         parser.add_argument("--directory", type=Path, help="Папка с проверенными файлами WebP от производителя")

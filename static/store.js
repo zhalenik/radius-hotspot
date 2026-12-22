@@ -33,19 +33,32 @@ function make(tag,cls,text){
 }
 if($('#cart-data')){
  const initial=JSON.parse($('#cart-data').textContent);
- const list=$('#cart-list'),error=$('#basket .sh-error');
+ const basket=$('#basket'),list=$('#cart-list'),error=$('#cart-alert');
+ const actions=$('.cart-actions'),removeSelected=$('[data-cart=remove_selected]');
+ let hideAlert;
+ function clearAlert(){
+  clearTimeout(hideAlert);
+  error.textContent='';
+ }
+ function notify(message){
+  clearAlert();
+  error.textContent=message;
+  hideAlert=setTimeout(clearAlert,4000);
+ }
+ basket.addEventListener('close',clearAlert);
  const add=all('[data-add]');
  let busy=false;
- function control(title,text,action,key,value,disabled=false){
-  const b=make('button','sh-link',text);b.type='button';b.disabled=disabled;
+ function control(title,text,action,key,value){
+  const b=make('button','sh-link',text);b.type='button';
   b.setAttribute('aria-label',title);b.onclick=()=>update(action,key,value);
   return b;
  }
  function render(cart){
   $('#cart-count').textContent=cart.count;
   $('#cart-next').hidden=!cart.valid;
-  $('[data-cart=clear]').hidden=!cart.rows.length;
-  $('#cart-total').textContent=cart.rows.length?'Итого '+rub(cart.total):'';
+  actions.hidden=$('.cart-summary').hidden=!cart.rows.length;
+  removeSelected.disabled=!cart.rows.some(r=>r.selected);
+  $('#cart-total').textContent=rub(cart.total);
   list.replaceChildren();
   if(!cart.rows.length)list.append(make('p','','В корзине пока нет устройств.'));
   for(const a of add){
@@ -56,6 +69,7 @@ if($('#cart-data')){
   }
   for(const r of cart.rows){
    const row=make('div','cart-item'),tick=make('input',''),photo=make('img','');
+   row.dataset.item=r.id;
    tick.type='checkbox';tick.checked=r.selected;tick.setAttribute('aria-label','Выбрать '+r.title);
    tick.onchange=()=>update('select',r.id,tick.checked?1:0);
    if(r.model)photo.src='/desk/store/photo/'+r.id+'/';
@@ -64,8 +78,9 @@ if($('#cart-data')){
    info.append(make('b','',r.title),make('span','sh-model',rub(r.price)+' за шт.'));
    if(!r.valid)info.append(make('span','sh-error',r.stock?'Осталось '+r.stock+' шт.':'Нет в наличии'));
    const step=make('div','sh-step');
-   step.append(control('Уменьшить','−','quantity',r.id,Math.min(r.stock,r.qty-1),r.qty<=1||!r.stock),
-       make('b','',r.qty),control('Увеличить','+','quantity',r.id,r.qty+1,r.qty>=r.stock));
+   const lower=Math.min(r.stock,r.qty-1);
+   step.append(control('Уменьшить','−',lower?'quantity':'remove',r.id,lower),
+       make('b','',r.qty),control('Увеличить','+','quantity',r.id,r.qty+1));
    const remove=control('Удалить '+r.title,'Удалить','remove',r.id);
    remove.classList.add('delete');
    row.append(tick,photo,info,step,make('strong','',rub(r.total)),remove);
@@ -74,11 +89,33 @@ if($('#cart-data')){
  }
  async function update(action,id='',value=''){
   if(busy)return;
-  busy=true;error.textContent='';list.inert=true;$('#cart-next').hidden=true;
+  const focused=document.activeElement,wasOpen=basket.open;
+  const label=list.contains(focused)?focused.getAttribute('aria-label'):null;
+  const scroll=list.scrollTop;
+  busy=true;
+  clearAlert();
+  $('#cart-form').inert=true;
+  let message='';
   try{render(await request('cart',{action,id,value,cart:initial.basket}))}
-  catch(e){if(e.cart)render(e.cart);error.textContent=e.message}
-  finally{busy=false;list.inert=false;show('basket')}
+  catch(e){if(e.cart)render(e.cart);message=e.message}
+  finally{
+   busy=false;
+   $('#cart-form').inert=false;
+   if(!wasOpen)show('basket');
+   if(basket.open){
+    list.scrollTop=wasOpen?scroll:0;
+    if(label){
+     const row=list.querySelector('[data-item="'+id+'"]');
+     const button=row&&[...row.querySelectorAll('[aria-label]')].find(el=>el.getAttribute('aria-label')===label);
+     (button||basket.querySelector('[data-close]')).focus({preventScroll:true});
+    }else if(wasOpen&&actions.contains(focused)){
+     (actions.hidden||focused.disabled?basket.querySelector('[data-close]'):focused).focus({preventScroll:true});
+    }
+    if(message)notify(message);
+   }
+  }
  }
+ removeSelected.onclick=()=>update('remove_selected');
  $('[data-cart=clear]').onclick=()=>update('clear');
  render(initial);
  if(params.has('cart'))show('basket');

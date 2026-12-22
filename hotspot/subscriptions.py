@@ -175,7 +175,7 @@ def billing_page(request,tab='subscription'):
     page=Paginator(records,30).get_page(request.GET.get('page')) if tab=='history' else None
     caps=[]
     if plan:
-        for name,value,cap in [('Гостевые сети',totals['hotspots'],plan.hotspots),('Защищённые сети',totals['protected'],plan.protected),('Устройства',totals['points'],plan.point_limit),('SMS',totals['sms'],plan.sms_limit or None)]:
+        for name,value,cap in [('Гостевые сети',totals['hotspots'],plan.hotspots),('Защищённые сети',totals['protected'],plan.protected),('Точки в компании',totals['points'],plan.point_limit),('SMS',totals['sms'],plan.sms_limit or None)]:
             caps.append((name,value,cap,min(100,round(value*100/cap,1)) if cap else 0))
     pending=Purchase.objects.filter(company=org,paid=None,cancelled=None).select_related('plan').first()
     upcoming=scheduled(org)

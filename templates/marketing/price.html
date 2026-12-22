@@ -1,18 +1,21 @@
 {% load money %}
-{% if subscription %}
-<div class="price-lead">
-<div><span class="overline">Тариф «{{subscription.title}}»</span><div class="big-price">от {{subscription.monthly|rub}} <span>в месяц</span></div></div>
-<ul class="price-features">
-<li>Гостевые сети <b>{{subscription.hotspots}}</b></li>
-<li>Защищённые сети <b>{{subscription.protected}}</b></li>
-</ul>
-</div>
-{% endif %}
-{% if trial_until %}
-<p class="trial-info">{% if active %}{% include 'marketing/tick.html' %}{% endif %}<span>Бесплатный тестовый период{% if active %} — 14 дней.<br>По {{trial_until|date:"j E Y"}} включительно{% else %} завершился {{trial_until|date:"j E Y"}}{% endif %}.</span></p>
-{% elif trial_available and not request.company %}
-<p class="trial-info">{% include 'marketing/tick.html' %}<span>Бесплатный тестовый период — 14 дней с регистрации. Без автопродления.</span></p>
-{% endif %}
+<div class="price-list">
 {% for plan in plans %}
-{% if plan.pk != subscription.pk %}<p class="plan-note">«{{plan.title}}» · {{plan.monthly|rub}} в месяц · до {{plan.point_limit}} точек</p>{% endif %}
+<div class="price-lead">
+<span class="overline">Тариф «{{plan.title}}»</span>
+<div class="big-price">{{plan.monthly|rub}} <span>в месяц</span></div>
+<ul class="price-features">
+<li>Гостевые сети <b>{{plan.hotspots}}</b></li>
+<li>Защищённые сети <b>{{plan.protected}}</b></li>
+</ul>
+{% if plan.mesh and plan.point_limit > 1 %}
+<div class="mesh-cap"><strong>Mesh</strong><span>До {{plan.point_limit}} точек {% if plan.hotspots == 1 %}в гостевой сети{% else %}в компании{% endif %}</span></div>
+{% endif %}
+</div>
 {% empty %}<p class="plan-note">Уточняем условия подключения.</p>{% endfor %}
+</div>
+{% if trial_until %}
+<p class="trial-info">{% if active %}{% include 'marketing/tick.html' %}{% endif %}<span>Бесплатный тестовый период{% if active %} — 14 дней{% if request.company.plan.point_limit == 1 %} для одной точки{% endif %}.<br>По {{trial_until|date:"j E Y"}} включительно{% else %} завершился {{trial_until|date:"j E Y"}}{% endif %}.</span></p>
+{% elif trial_available and not request.company %}
+<p class="trial-info">{% include 'marketing/tick.html' %}<span>Бесплатный тестовый период — 14 дней с регистрации. {% if trial_points == 1 %}Для одной точки, без{% else %}Без{% endif %} автопродления.</span></p>
+{% endif %}

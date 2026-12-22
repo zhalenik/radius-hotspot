@@ -33,7 +33,9 @@ def catalog(request, supported=False):
     if not supported and request.company:
         basket = core.basket(request.user,request.company)
         cart = dict(core.summary(basket),basket=basket.pk)
-    return render(request,'shop/catalog.html',dict(supported=supported,products=items,cart=cart))
+    from ..marketing import offers
+    mesh_plan = offers().filter(mesh=True, point_limit__gt=1).first() if any(p.mesh_band for p in items) else None
+    return render(request,'shop/catalog.html',dict(supported=supported,products=items,cart=cart,mesh_plan=mesh_plan))
 
 
 def photo(request,pk):

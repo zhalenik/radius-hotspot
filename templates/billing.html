@@ -55,7 +55,7 @@
 <div class="headline"><h2>{{p.title}}</h2>{% if p.current %}<span class="badge">{% if active %}Ваш тариф{% else %}Не активен{% endif %}</span>{% endif %}</div>
 <div class="monthly"><b>{{p.monthly|rub}}</b> / месяц</div>
 <p>{{p.conditions|linebreaksbr}}</p>
-<dl><div><dt>Гостевые сети</dt><dd>{{p.hotspots}}</dd></div><div><dt>Защищённые сети</dt><dd>{{p.protected}}</dd></div><div><dt>Устройства</dt><dd>{{p.point_limit}}</dd></div>
+<dl><div><dt>Гостевые сети</dt><dd>{{p.hotspots}}</dd></div><div><dt>Защищённые сети</dt><dd>{{p.protected}}</dd></div><div><dt>Точки в компании</dt><dd>{{p.point_limit}}</dd></div>
 <div><dt>Mesh</dt><dd>{{p.mesh|yesno:'Включён,Нет'}}</dd></div>
 <div><dt>SMS в месяц</dt><dd>{{p.sms_limit|default:'Без лимита'}}</dd></div></dl>
 {% if p.current %}<button type="button" disabled>Подключить</button>{% elif not p.reason %}<button type="button" data-buy="plan-{{p.pk}}">Подключить</button>{% endif %}

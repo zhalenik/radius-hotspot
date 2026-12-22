@@ -41,7 +41,7 @@
 .cap progress::-moz-progress-bar{background:#197765}
 .feature{padding-top:16px;border-top:1px solid var(--line)}
 .plan-card.chosen{border-color:#5c9680}
-.catalog{grid-template-columns:repeat(auto-fill,minmax(min(325px,100%),1fr));align-items:stretch}
+.catalog{grid-template-columns:repeat(auto-fit,minmax(min(325px,100%),1fr));align-items:stretch}
 .plan-card{display:flex;flex-direction:column;gap:18px}.plan-card p{margin:0}.plan-card dl{margin:auto 0 6px}
 .plan-card dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .plan-card dd{font-weight:600;margin:0}

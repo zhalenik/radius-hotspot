@@ -32,6 +32,30 @@ class CatalogTests(TestCase):
             self.assertIn(product.specs.filter(key=True).count(), (2, 3))
             self.assertGreater(product.specs.count(), 10)
 
+    def test_catalog_update_preserves_merchandising(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+        update = import_module("hotspot.migrations.0023_mesh_catalog").refresh_catalog
+        self.assertEqual(dict(Product.objects.values_list("model", "price")), {
+            "RB941-2nD": 3590, "RB951Ui-2nD": 5990, "RB951Ui-2HnD": 6290,
+            "RBmAP2nD": 6490, "RBOmniTikPG-5HacD": 17190,
+        })
+        self.assertEqual(Product.objects.filter(mesh_band="2.4").count(), 4)
+        self.assertEqual(Product.objects.get(mesh_band="5").model, "RBOmniTikPG-5HacD")
+        for code in ("RB941-2nD", "RBmAP2nD"):
+            item = Product.objects.get(model=code)
+            k = item.specs.filter(key=True).first()
+            k.text = "Своя характеристика"
+            k.save()
+            count = item.specs.count()
+            Product.objects.filter(pk=item.pk).update(active=False, stock=0, discount=5, price=8001)
+            update(apps, connection.schema_editor())
+            item.refresh_from_db()
+            self.assertEqual((item.active, item.stock, item.discount, item.price), (False, 0, 5, 8001))
+            self.assertEqual(item.specs.count(), count)
+            self.assertTrue(item.specs.filter(key=True, text=k.text).exists())
+
     def test_discount_boundaries(self):
         today = timezone.localdate()
         item = Product.objects.first()
