@@ -36,7 +36,7 @@ class MarketingTests(TestCase):
         self.assertContains(res,'Контролируйте объём трафика')
         self.assertContains(res,'ч. 5 ст. 18 закона № 152-ФЗ')
         self.assertContains(res,'cbf4e15b7c330f9372e876cdf2bc928bad7950ef/')
-        self.assertContains(res,'Данные сессий хранятся на серверах в России.')
+        self.assertContains(res,'Данные хранятся на серверах в России.')
         self.assertNotContains(res,'Персональные данные гостей хранятся')
         self.assertContains(res,'Разместите<br>свой логотип')
         self.assertContains(res,'Нет назойливой<br>рекламы провайдера')
