@@ -11,7 +11,7 @@ def seed():
     Retention.objects.get_or_create(pk=1,defaults={'pilot':settings.PILOT})
     if not User.objects.filter(is_superuser=True).exists():
         User.objects.create_superuser(e['ADMIN_USER'],'',e['ADMIN_PASSWORD'])
-    p,_=Plan.objects.get_or_create(title='Старт',defaults={'conditions':'Гостевой Wi-Fi, защищённые сети, конструктор и отчёты.'})
+    p,_=Plan.objects.get_or_create(title='Старт',defaults={'promo':True,'conditions':'Гостевой Wi-Fi, защищённые сети, конструктор и отчёты.'})
     if not Policy.objects.exists():
         Policy.objects.create(name='Черновик',published=False,
             privacy='Заполните данные оператора, цели, основания, сроки и контакты до публикации.',

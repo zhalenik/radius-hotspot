@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block extra_head %}<link rel="stylesheet" href="/static/network.css?v={{ASSET_VERSION}}">{% endblock %}
 {% block content %}
-<div class="headline"><div><small>Статистика компании</small><h1>Обзор</h1></div>
+<div class="headline"><div>{% if request.company.plan.trial %}<small><a href="/desk/billing/">{% now "Y-m-d" as today %}{% if request.company.until|date:'Y-m-d' < today %}Тестовый период завершён{% else %}Тестовый период по {{request.company.until|date:"j E"}}{% endif %} ↗</a></small>{% else %}<small>Статистика компании</small>{% endif %}<h1>Обзор</h1></div>
 <div class="scope">
 <label>Сеть<select aria-label="Фильтр по сети" name="network" form="period"><option value="">Все сети</option>{% for n in networks %}<option value="{{n.key}}" {% if n.pk == network.pk %}selected{% endif %}>{% if not request.company %}{{n.company.title}} · {% endif %}{{n.label}}</option>{% endfor %}</select></label>
 <label>Точка<select aria-label="Фильтр по точке" name="site" form="period"><option value="">Все точки</option>{% for s in points %}<option value="{{s.key}}" {% if s.pk == site.pk %}selected{% endif %}>{{s.label|default:s.nas}}{% if s.label and s.label != s.nas %} · {{s.nas}}{% endif %}</option>{% endfor %}</select></label></div></div>

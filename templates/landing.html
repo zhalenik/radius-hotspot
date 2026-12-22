@@ -20,24 +20,23 @@
 <div class="hero-copy">
 <a class="law-anchor" href="#law" aria-label="Идентификация гостей по статье 44 закона № 126-ФЗ «О связи». Открыть условия">
 <svg width="20" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z M8 12l3 3 5-6"/></svg>
-<span>Для бизнеса · ст. 44 закона «О связи»</span><span aria-hidden="true">↓</span></a>
+<span>Ст. 44 закона «О связи»</span><span aria-hidden="true">↓</span></a>
 <h1>Гостевой Wi-Fi<br><em>с учётом 126-ФЗ</em></h1>
 <p>Эфир помогает бизнесу соблюдать требования к идентификации гостей. Гость подтверждает номер звонком или по SMS. Эфир фиксирует устройство и время подключения.</p>
 <div class="hero-actions"><a class="action ink" href="/register/">Начать пользоваться <span aria-hidden="true">→</span></a>
-{% if subscription %}<a href="#plans" class="hero-price">от {{subscription.monthly|rub}} в месяц</a>{% endif %}</div>
+{% if subscription %}<a href="#plans" class="hero-price">{% if trial_available %}<strong>14 дней бесплатно</strong>{% endif %}от {{subscription.monthly|rub}} в месяц</a>{% endif %}</div>
 </div>
 <figure class="hero-art">
-<img src="/static/showcase/coffee.webp" alt="Бариста передаёт гостю чашку капучино" width="1122" height="1402" fetchpriority="high">
+<img src="/static/showcase/coffee.webp?v={{ASSET_VERSION}}" alt="Страница входа в гостевой Wi-Fi на смартфоне в кофейне" width="1200" height="1200" fetchpriority="high">
 <svg class="seal" viewBox="0 0 136 136" aria-hidden="true"><path fill="#cbfa83" d="M68 0 77 9 89 3 95 15 108 13 110 26 123 29 121 42 133 49 127 61 136 70 127 79 133 91 120 96 122 109 109 111 106 124 93 121 87 133 75 127 66 136 57 127 45 132 40 120 27 122 25 109 12 106 15 93 3 86 9 75 0 66 9 57 4 45 16 40 14 27 27 25 30 12 43 15 50 3 61 9Z"/>
 <g fill="none" stroke="#103c31" stroke-linecap="round" stroke-width="9.5"><path d="M33 56a52 52 0 0 1 70 0M45 70a34 34 0 0 1 46 0M57 83a16 16 0 0 1 22 0"/></g><circle cx="68" cy="96" r="5.5" fill="#103c31"/></svg>
-<figcaption class="wifi-note"><span class="note-icon">{% include 'marketing/tick.html' %}</span><div><b>Вы в сети</b><span>Полдень · Wi-Fi для гостей</span></div></figcaption>
 </figure>
 </section>
 <section class="wrap connection" id="connect">
 <div class="how-visual">{% include 'marketing/diagram.html' %}</div>
 <div class="how-copy"><span class="overline">Как это работает</span>
 <h2>Одна точка<br>для ваших гостей</h2>
-<p>Хотспот — это точка Wi-Fi со страницей входа. Подключите MikroTik к основному роутеру в кафе, салоне, отеле или офисе. У гостей появится своя сеть, а пароль от рабочей останется у команды.</p>
+<p>Хотспот — это точка Wi-Fi со страницей входа. Подключите хотспот роутер Эфир к основному роутеру в кафе, салоне, отеле или офисе. У гостей появится своя сеть, а пароль от рабочей останется у команды.</p>
 {% include 'marketing/law.html' %}
 <details class="law-note"><summary>Как запустить хотспот<i aria-hidden="true"></i></summary>{% include 'marketing/steps.html' %}</details></div>
 </section>
@@ -73,8 +72,8 @@
 <div class="offer-terms">{% include 'marketing/price.html' %}</div>
 </div></section>
 {% if products %}
-<section class="wrap gear" id="shop"><div class="gear-heading"><div><span class="overline">Магазин</span><h2>Готовые роутеры</h2></div>
-<p>Уже настроены для Эфира. Подключите кабель и отсканируйте QR-код на наклейке.</p></div>
+<section class="wrap gear" id="shop"><div class="gear-heading"><div><span class="overline">Магазин</span><h2>Хотспот роутер Эфир</h2></div>
+<p>Выберите подходящую модель. Подключите кабель и отсканируйте QR-код на наклейке.</p></div>
 <div class="gear-grid">
 {% for p in products %}
 <article class="gear-item">
@@ -89,13 +88,13 @@
 {% endfor %}
 </div></section>{% endif %}
 <section class="launch"><div class="wrap">
-<h2>У вас уже есть <em>MikroTik?</em></h2>
-<p>Создайте сеть и скачайте файл настройки для своего роутера.</p>
+<h2>Уже есть <em>роутер?</em></h2>
+<p>Проверьте совместимость в кабинете и скачайте файл настройки для своего устройства.</p>
 <a class="action lime" href="/register/">Начать пользоваться <span aria-hidden="true">→</span></a>
 </div></section>
 <dialog id="access-modal" aria-labelledby="access-heading">
 <button data-close class="close-x" aria-label="Закрыть">×</button>
-<span class="overline" id="selected-product"></span><h2 id="access-heading">Войдите или зарегистрируйтесь</h2>
+<span class="overline">Хотспот роутер Эфир</span><h2 id="access-heading">Войдите или зарегистрируйтесь</h2>
 <p>После входа откроется карточка выбранного роутера.</p>
 <a href="/login/" class="action ink">Войти</a><a href="/register/" class="action soft">Зарегистрироваться</a>
 </dialog>

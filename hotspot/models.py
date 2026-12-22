@@ -20,8 +20,14 @@ class Plan(m.Model):
     sms_limit=m.PositiveIntegerField('Пакет SMS за период (0 — без лимита)',default=0)
     archived=m.BooleanField('Архивный',default=False)
     promo=m.BooleanField('Промотариф',default=False)
+    trial=m.BooleanField('Пробный период',default=False,editable=False)
     def __str__(self):return self.title
-    class Meta:verbose_name_plural='Тарифы'
+    class Meta:
+        verbose_name_plural='Тарифы'
+        constraints=[
+            m.UniqueConstraint(fields=['trial'],condition=m.Q(trial=True),name='one_trial_plan'),
+            m.CheckConstraint(condition=m.Q(trial=False)|m.Q(promo=True,monthly=0),name='trial_is_free_and_hidden'),
+        ]
 
 class Policy(m.Model):
     archived=m.BooleanField(default=False,editable=False)
@@ -173,15 +179,21 @@ class Site(m.Model):
         constraints=[m.UniqueConstraint(fields=['network'],condition=m.Q(role='gateway'),name='one_router_per_network')]
     def lifetime(self,now=None):
         if not self.active or self.virtual or (self.material and not self.network_id):return 0
+        now=now or timezone.now()
+        ttl=self.duration*60
         if self.network_id:
             from .billing import allowed
-            if not allowed(self.network.company):return 0
+            company=self.network.company
+            if not allowed(company,timezone.localdate(now)):return 0
+            if company.plan.trial:
+                from datetime import datetime,time
+                cutoff=datetime.combine(company.until+timedelta(days=1),time.min,timezone.get_current_timezone())
+                ttl=min(ttl,max(0,int(cutoff.timestamp()-now.timestamp())))
             if self.role=='ap':
                 master=self.network.profile
                 return master.lifetime(now) if master and master.online else 0
-            if self.network.mode=='private':return self.duration*60
-        now=now or timezone.now()
-        if not self.hours:return self.duration*60
+            if self.network.mode=='private':return ttl
+        if not self.hours:return ttl
         local=now.astimezone(ZoneInfo(self.zone))
         minute=local.hour*60+local.minute
         day=local.weekday()
@@ -195,7 +207,7 @@ class Site(m.Model):
             if start<=minute<end:ends.append(end)
         if not ends:return 0
         close=local.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(minutes=max(ends))
-        return max(0,min(self.duration*60,int(close.timestamp()-now.timestamp())))
+        return max(0,min(ttl,int(close.timestamp()-now.timestamp())))
 
 class Integration(m.Model):
     network=m.ForeignKey(Network,null=True,on_delete=m.CASCADE,related_name='integrations')

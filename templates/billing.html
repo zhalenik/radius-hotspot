@@ -11,15 +11,17 @@
 <div class="headline"><span>Текущий тариф</span>
 <span class="badge">{% if not active %}Не активен{% elif org.ending %}Отменена{% elif plan.archived %}Архивный{% else %}Активен{% endif %}</span></div>
 <h2>{{plan.title|default:'Нет тарифа'}}</h2>
-{% if plan %}<div class="monthly"><b>{{plan.monthly|rub}}</b> / месяц</div>
+{% if plan.trial %}<p>14 дней бесплатно с даты регистрации. Автоматических списаний нет.</p>{% elif plan %}<div class="monthly"><b>{{plan.monthly|rub}}</b> / месяц</div>
 <p>{{plan.conditions|linebreaksbr}}</p>{% endif %}
 <dl class="renewal">
-<div><dt>Автопродление</dt><dd>{{auto|yesno:"Включено,Выключено"}}</dd></div>
-<div><dt>Следующее списание</dt><dd>{% if due %}{{due|date:'d.m.Y'}}{% else %}Списаний нет{% endif %}</dd></div>
+{% if not plan.trial %}<div><dt>Автопродление</dt><dd>{{auto|yesno:"Включено,Выключено"}}</dd></div>
+<div><dt>Следующее списание</dt><dd>{% if due %}{{due|date:'d.m.Y'}}{% else %}Списаний нет{% endif %}</dd></div>{% endif %}
 {% if org.until %}<div><dt>{% if active %}Действует по{% else %}Истёк{% endif %}</dt><dd>{{org.until|date:'d.m.Y'}}</dd></div>{% endif %}
 {% if upcoming %}<div><dt>С {{upcoming.start|date:'d.m.Y'}}</dt><dd>{{upcoming.plan.title}}</dd></div>{% endif %}
 </dl>
-{% if active and not upcoming %}
+{% if plan.trial %}
+{% if not pending and not upcoming %}<a class="pending" href="/desk/tariffs/">Выбрать тариф →</a>{% endif %}
+{% elif active and not upcoming %}
 {% if org.ending and not plan.archived %}<form method="post">{% csrf_token %}<input type="hidden" name="current" value="{{plan.pk}}"><button name="action" value="repeat" class="outline">Возобновить подписку</button></form>
 {% elif not org.ending %}
 <div class="tools">{% if not auto and plan.monthly and not plan.archived %}<form method="post">{% csrf_token %}<input type="hidden" name="current" value="{{plan.pk}}"><button name="action" value="repeat" class="outline">Включить автопродление</button></form>{% endif %}
@@ -63,8 +65,8 @@
 <input type="hidden" name="plan" value="{{p.pk}}"><input type="hidden" name="current" value="{{org.plan_id|default:''}}"><input type="hidden" name="price" value="{{p.monthly}}"><input type="hidden" name="date" value="{{change_date|date:'Y-m-d'}}">
 <small>Подключение тарифа</small><h2 id="title-{{p.pk}}">{{p.title}}</h2>
 <fieldset><legend>Когда подключить</legend>
-<label class="choice"><input name="start" type="radio" value="now" checked><span>Подключить сейчас{% if active %}<small>Тариф «{{plan.title}}» прекратит действие{% if p.monthly %} после оплаты{% endif %}. Все остатки сгорят.</small>{% endif %}</span></label>
-{% if change_date %}<label class="choice"><input name="start" type="radio" value="later"><span>По окончании периода действия текущего тарифа<small>С {{change_date|date:"d.m.Y"}}</small></span></label>{% endif %}
+<label class="choice"><input name="start" type="radio" value="now" checked><span>Подключить сейчас{% if active %}<small>{% if plan.trial %}Тестовый период завершится{% else %}Тариф «{{plan.title}}» прекратит действие{% endif %}{% if p.monthly %} после оплаты{% endif %}. Все остатки сгорят.</small>{% endif %}</span></label>
+{% if change_date %}<label class="choice"><input name="start" type="radio" value="later"><span>{% if plan.trial %}После тестового периода{% else %}По окончании периода действия текущего тарифа{% endif %}<small>С {{change_date|date:"d.m.Y"}}</small></span></label>{% endif %}
 </fieldset>
 {% if p.monthly %}<label><input name="auto" type="checkbox"> Автопродление за {{p.monthly|rub}} в месяц</label>{% endif %}
 {% include 'offer.html' %}<div class="headline price"><span>К оплате</span><strong>{{p.monthly|rub}}</strong></div>

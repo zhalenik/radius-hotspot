@@ -5,6 +5,8 @@ from datetime import timedelta
 from .models import Charge, Site, Acceptance, Company
 from .access import current_policy
 
+TRIAL_DAYS=14
+
 def following(d):
     y,m=divmod(d.year*12+d.month,12)
     return d.replace(year=y,month=m+1,day=min(d.day,monthrange(y,m+1)[1]))
@@ -17,7 +19,7 @@ def billing(site,user,action,version):
     doc=current_policy()
     if action=='cancel':
         s.renew=False
-    elif action in ('subscribe','renew') and doc and str(doc.pk)==version and s.plan:
+    elif action in ('subscribe','renew') and doc and str(doc.pk)==version and s.plan and not s.plan.trial:
         if not s.until or s.until<today:
             charge(s,today)
         s.renew=action=='renew'
@@ -36,9 +38,12 @@ def cycle(org):
     while following(start)<=today and following(start)<=org.until:start=following(start)
     return start
 
-def allowed(org):
+def allowed(org,today=None):
     if not org.plan:return False
-    if org.until:return org.until>=timezone.localdate()
+    today=today or timezone.localdate()
+    if org.plan.trial:
+        return bool(org.until and org.period<=today<=org.until<org.period+timedelta(days=TRIAL_DAYS))
+    if org.until:return org.until>=today
     return not org.plan.archived and org.plan.monthly==0
 
 def usage(org):
@@ -84,6 +89,6 @@ def renewals():
     for pk in Site.objects.filter(network=None,renew=True,until__lt=today,plan__isnull=False,active=True).values_list('pk',flat=True):
         with transaction.atomic():
             s=Site.objects.select_for_update().get(pk=pk)
-            if s.renew and s.active and s.plan and s.until and s.until<today:
+            if s.renew and s.active and s.plan and not s.plan.trial and s.until and s.until<today:
                 charge(s,today)
                 s.save(update_fields=['until'])

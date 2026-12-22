@@ -5,17 +5,22 @@ from .models import Plan, Product
 
 
 def offers():
-    return Plan.objects.filter(archived=False,promo=False,hotspots__gt=0).order_by('monthly','pk')
+    return Plan.objects.filter(archived=False,promo=False,trial=False,hotspots__gt=0,monthly__gt=0).order_by('monthly','pk')
 
 
 def pricing():
     plans=list(offers())
-    return dict(plans=plans, subscription=next((p for p in plans if p.monthly),None))
+    return dict(plans=plans, subscription=plans[0] if plans else None,
+                trial_available=Plan.objects.filter(trial=True,archived=False).exists())
 
 
 def start_context(request):
     from .billing import allowed
-    return dict(pricing(), can_create=allowed(request.company) and request.company.plan.hotspots>0)
+    org=request.company
+    active=allowed(org)
+    return dict(pricing(), can_create=active and org.plan.hotspots>0,
+                trial_until=org.until if org.plan and org.plan.trial else None,
+                active=active)
 
 
 def landing_page(request):

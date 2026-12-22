@@ -1,3 +1,4 @@
+import re
 from unittest.mock import patch
 from django.test import TestCase, override_settings
 from .models import Plan, Product, Site, User, Account, Policy, Basket
@@ -24,6 +25,11 @@ class MarketingTests(TestCase):
                   'Начать пользоваться','/register/','/login/','В корзину',self.p.title):
             self.assertContains(res,s)
         self.assertContains(res,'с учётом 126-ФЗ')
+        self.assertContains(res,'Ст. 44 закона «О связи»')
+        self.assertContains(res,'Бесплатный тестовый период — 14 дней')
+        self.assertNotContains(res,'бесплатный тариф')
+        self.assertNotContains(res,'Вы в сети')
+        self.assertNotRegex(re.sub(r'<article.*?</article>', '', res.content.decode(), flags=re.S), r'(?i)mikrotik')
         self.assertContains(res,'требования к идентификации гостей')
         for word in ('OldPlan','PrivatePlan',hidden.title,'cart-data','/system/'):
             self.assertNotContains(res,word)
@@ -46,9 +52,23 @@ class MarketingTests(TestCase):
         self.assertRedirects(self.client.get('/'),'/desk/')
         welcome=self.client.get('/desk/')
         self.assertContains(welcome,'485 ₽')
+        self.assertContains(welcome,'Бесплатный тестовый период — 14 дней')
+        self.assertNotContains(welcome,'бесплатный тариф')
         self.assertContains(welcome,'/desk/networks/?create=hotspot')
-        self.assertContains(welcome,'MikroTik с Эфиром')
+        self.assertContains(welcome,'Хотспот роутер Эфир')
         self.assertNotContains(welcome,'data-purchase=')
+
+    def test_expired_onboarding_no_reactivation(self):
+        from datetime import timedelta
+        self.client.force_login(self.owner)
+        self.org.period-=timedelta(days=14)
+        self.org.until-=timedelta(days=14)
+        self.org.save()
+        welcome=self.client.get('/desk/')
+        self.assertContains(welcome,'тестовый период завершился')
+        self.assertNotContains(welcome,'?create=hotspot')
+        self.assertContains(welcome,'Выбрать тариф для первого хотспота')
+        self.assertContains(self.client.get('/desk/tariffs/'),'399 ₽')
 
     @override_settings(PILOT_KEY='local-envelope')
     def test_captive_gateway_has_priority(self):

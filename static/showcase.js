@@ -33,7 +33,6 @@ for(const button of all('[data-image]')){
 }
 for(const button of all('[data-purchase]')){
  button.onclick=()=>{
-  one('#selected-product').textContent=button.closest('article').querySelector('h3').textContent;
   for(const a of access.querySelectorAll('a'))a.search='?product='+button.dataset.purchase;
   access.showModal();
  };

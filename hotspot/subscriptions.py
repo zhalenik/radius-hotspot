@@ -17,11 +17,11 @@ def next_period(org):
     return org.until+DAY if org.until else following(cycle(org))
 
 def scheduled(org):
-    return Purchase.objects.filter(company=org,paid__isnull=False,cancelled=None,
+    return Purchase.objects.filter(company=org,paid__isnull=False,cancelled=None,plan__trial=False,
         deferred=True,activated=None).select_related('plan').first()
 
 def order(org,plan,deferred=False,auto=False):
-    if plan.archived or (plan.promo and org.plan_id!=plan.pk):raise ValueError('Тариф недоступен.')
+    if plan.trial or plan.archived or (plan.promo and org.plan_id!=plan.pk):raise ValueError('Тариф недоступен.')
     if scheduled(org):raise ValueError('Смена тарифа уже запланирована.')
     pending=Purchase.objects.filter(company=org,paid=None,cancelled=None).first()
     if pending:
@@ -38,6 +38,7 @@ def order(org,plan,deferred=False,auto=False):
     return bill
 
 def activate(org,bill,now):
+    if bill.plan.trial:raise ValueError('Пробный период доступен только при регистрации.')
     if org.plan_id!=bill.plan_id or not allowed(org):
         org.period=bill.start
         org.quota_reset=now if not bill.deferred else None
@@ -56,7 +57,7 @@ def settle(purchase_id):
     bill=Purchase.objects.select_for_update().get(pk=purchase_id)
     if bill.paid or bill.cancelled:return False
     plan=bill.plan
-    if plan.archived or (plan.promo and org.plan_id!=plan.pk):raise ValueError('Этот тариф недоступен для подключения.')
+    if plan.trial or plan.archived or (plan.promo and org.plan_id!=plan.pk):raise ValueError('Этот тариф недоступен для подключения.')
     if scheduled(org):raise ValueError('Смена тарифа уже запланирована.')
     limits(org,plan)
     today=timezone.localdate()
@@ -79,7 +80,7 @@ def settle(purchase_id):
 
 def renew_due():
     today=timezone.localdate()
-    due=Purchase.objects.filter(deferred=True,activated=None,paid__isnull=False,cancelled=None,start__lte=today)
+    due=Purchase.objects.filter(deferred=True,activated=None,paid__isnull=False,cancelled=None,start__lte=today,plan__trial=False)
     for cid in due.values_list('company_id',flat=True):
         with transaction.atomic():
             org=Company.objects.select_for_update().get(pk=cid)
@@ -89,7 +90,7 @@ def renew_due():
         with transaction.atomic():
             org=Company.objects.select_for_update().get(pk=pk)
             if not org.renew or not org.until or org.until>today+3*DAY:continue
-            if not org.plan or org.plan.archived or org.ending or scheduled(org):
+            if not org.plan or org.plan.trial or org.plan.archived or org.ending or scheduled(org):
                 org.renew=False
                 org.save(update_fields=['renew'])
                 continue
@@ -114,6 +115,7 @@ def apply(company,user,p):
         return 'Заказ отменён.'
     if action in ('stop','repeat'):
         if not allowed(org) or scheduled(org):raise ValueError('Проверьте текущий тариф.')
+        if org.plan.trial:raise ValueError('Пробный период завершится автоматически.')
         if p.get('current') and p['current']!=str(org.plan_id):raise ValueError('Тариф изменился. Обновите страницу.')
         if action=='repeat':
             if org.plan.archived:raise ValueError('Тариф недоступен для продления.')
@@ -128,7 +130,8 @@ def apply(company,user,p):
         org.save(update_fields=['ending','until','renew'])
         return 'Подписка действует по '+org.until.strftime('%d.%m.%Y')+'.' if org.ending else 'Подписка возобновлена.'
     if action not in ('choose','renew'):raise ValueError('Проверьте выбранное действие.')
-    plan=get_object_or_404(Plan,pk=int(p.get('plan','0')),archived=False,promo=False) if action=='choose' else org.plan
+    plan=get_object_or_404(Plan,pk=int(p.get('plan','0')),archived=False,promo=False,trial=False) if action=='choose' else org.plan
+    if plan and plan.trial:raise ValueError('Пробный период доступен только при регистрации.')
     if not plan or plan.archived:raise ValueError('Тариф в архиве. Выберите действующий тариф.')
     if action=='choose' and plan.pk==org.plan_id and allowed(org):raise ValueError('Этот тариф уже подключён.')
     policy=current_policy()
@@ -178,8 +181,8 @@ def billing_page(request,tab='subscription'):
     upcoming=scheduled(org)
     active=allowed(org)
     change_date=next_period(org)
-    auto=bool(active and plan.monthly and not plan.archived and org.renew and not org.ending and not upcoming)
-    plans=Plan.objects.filter(archived=False,promo=False).order_by('monthly','title') if tab=='plans' else []
+    auto=bool(active and not plan.trial and plan.monthly and not plan.archived and org.renew and not org.ending and not upcoming)
+    plans=Plan.objects.filter(archived=False,promo=False,trial=False).order_by('monthly','title') if tab=='plans' else []
     for option in plans:
         option.current=option.pk==org.plan_id and active
         option.reason=''

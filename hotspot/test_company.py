@@ -18,6 +18,9 @@ class CompaniesTests(TestCase):
         self.plan=Plan.objects.create(title='Base')
         self.user=User.objects.create_user(username='owner')
         self.org=create_company(self.user)
+        self.org.plan=self.plan
+        self.org.until=None
+        self.org.save(update_fields=['plan','until'])
         self.client.force_login(self.user)
         self.url='/desk/networks/'
         self.new={'label':'Main','ssid':'Guests','mode':'hotspot'}

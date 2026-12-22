@@ -54,6 +54,12 @@ class Plans(admin.ModelAdmin):
     list_display=['title','monthly','sms_limit','hotspots','protected','point_limit','mesh','promo','archived']
     exclude=['sms']
     list_filter=['archived','promo','mesh']
+    def has_change_permission(self,request,obj=None):
+        return not (obj and obj.trial) and super().has_change_permission(request,obj)
+    def has_delete_permission(self,request,obj=None):
+        return not (obj and obj.trial) and super().has_delete_permission(request,obj)
+    def delete_queryset(self,request,queryset):
+        super().delete_queryset(request,queryset.exclude(trial=True))
     def save_model(self,request,obj,form,change):
         super().save_model(request,obj,form,change)
         if obj.archived:
@@ -71,7 +77,7 @@ class Companies(admin.ModelAdmin):
         form=super().get_form(request,obj,**kwargs)
         if 'plan' in form.base_fields:
             from django.db.models import Q
-            form.base_fields['plan'].queryset=Plan.objects.filter(Q(archived=False)|Q(pk=obj.plan_id if obj else None))
+            form.base_fields['plan'].queryset=Plan.objects.filter(Q(archived=False,trial=False)|Q(pk=obj.plan_id if obj else None))
         return form
 
 @admin.register(Purchase)

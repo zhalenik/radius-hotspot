@@ -10,7 +10,11 @@
 </ul>
 </div>
 {% endif %}
+{% if trial_until %}
+<p class="trial-info">{% if active %}{% include 'marketing/tick.html' %}{% endif %}<span>Бесплатный тестовый период{% if active %} — 14 дней.<br>По {{trial_until|date:"j E Y"}} включительно{% else %} завершился {{trial_until|date:"j E Y"}}{% endif %}.</span></p>
+{% elif trial_available and not request.company %}
+<p class="trial-info">{% include 'marketing/tick.html' %}<span>Бесплатный тестовый период — 14 дней с регистрации. Без автопродления.</span></p>
+{% endif %}
 {% for plan in plans %}
-{% if not plan.monthly %}<p class="plan-note">Для начала доступен бесплатный тариф «{{plan.title}}».</p>
-{% elif plan.pk != subscription.pk %}<p class="plan-note">«{{plan.title}}» · {{plan.monthly|rub}} в месяц · до {{plan.point_limit}} точек</p>{% endif %}
+{% if plan.pk != subscription.pk %}<p class="plan-note">«{{plan.title}}» · {{plan.monthly|rub}} в месяц · до {{plan.point_limit}} точек</p>{% endif %}
 {% empty %}<p class="plan-note">Уточняем условия подключения.</p>{% endfor %}

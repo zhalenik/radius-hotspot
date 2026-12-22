@@ -18,7 +18,7 @@
 .showcase .overline{display:block;font-weight:560;font-size:14px;letter-spacing:.015em;line-height:1.3;margin:0 0 20px}
 .showcase .overline::before{content:'';display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:50%;background:#76a254}
 .welcome-page .wrap{width:min(89%,1360px);margin-inline:auto}
-.welcome-page .bar,.signature,.account-links,.bar nav,.hero-actions,.wifi-note,.law-anchor,.showcase .action,.gear-buy,.gear-heading,.launch-footer .wrap{display:flex;align-items:center}
+.welcome-page .bar,.signature,.account-links,.bar nav,.hero-actions,.law-anchor,.showcase .action,.gear-buy,.gear-heading,.launch-footer .wrap{display:flex;align-items:center}
 .welcome-page .bar{position:relative;z-index:3;justify-content:space-between;padding:25px 0 23px;border-bottom:1px solid var(--sep)}
 .signature{font-weight:740;font-size:37px;line-height:1;letter-spacing:-.056em;gap:10px}
 .signature svg{height:45px;width:45px}
@@ -41,20 +41,19 @@
 .hero,.connection,.inside-heading,.demo-section,.policies,.branded,.price-offer,.gear-grid,.intro-welcome,.intro-grid{display:grid;align-items:center}
 .hero{grid-template-columns:1.11fr .89fr;gap:5%;padding:clamp(44px,4.2vw,68px) 0 clamp(80px,8vw,130px)}
 .hero-copy{padding:10px 0 16px}
-.welcome-page .law-anchor{width:fit-content;gap:8px;font-size:14px;font-weight:505;letter-spacing:-.006em;margin-bottom:clamp(25px,2.9vw,50px)}
-.law-anchor span:last-child{color:#5d7a61;margin-left:4px;font-size:18px}
+.welcome-page .law-anchor{width:fit-content;gap:11px;font-size:clamp(22px,1.9vw,30px);line-height:1.2;font-weight:600;letter-spacing:-.03em;margin-bottom:clamp(22px,2.4vw,36px)}
+.law-anchor svg{width:1.12em;height:1.12em;flex:none}
+.law-anchor span:last-child{color:#4b6c50;font-size:.95em}
 .law-anchor:hover span:first-of-type{text-decoration:underline;text-underline-offset:5px}
 .hero h1{font-size:clamp(60px,6.1vw,94px);line-height:1.02;letter-spacing:-.057em;margin-left:-.04em}
 .hero h1 em{display:inline-block;font-size:.85em;letter-spacing:-.05em;padding-bottom:.09em}
 .hero-copy p{margin:clamp(20px,2.1vw,32px) 0 clamp(29px,3.1vw,48px);font-size:clamp(18px,1.53vw,23px);line-height:1.45;max-width:525px}
 .hero-actions{flex-wrap:wrap;gap:21px}
-.hero-price{font-size:16px;font-weight:530;white-space:nowrap}
+.hero-price{font-size:16px;line-height:1.35;white-space:nowrap}
+.hero-price strong{display:block;font-weight:620}
 .hero-art{position:relative;min-width:0}
-.hero-art>img{width:100%;height:auto;aspect-ratio:1.04;object-fit:cover;object-position:50% 49%;border-radius:34px}
-.seal{width:24%;position:absolute;top:7%;left:-9%;transform:rotate(-13deg);filter:drop-shadow(0 5px 9px #241b0a1a)}
-.wifi-note{background:#fffefaef;color:var(--deep);position:absolute;right:5.5%;bottom:6%;border-radius:20px;gap:13px;padding:15px 25px 15px 15px;box-shadow:0 5px 28px #321e1126;backdrop-filter:blur(16px);font-size:14px;line-height:1.35}
-.wifi-note b{font-size:18px;font-weight:620;letter-spacing:-.035em;display:block;margin-bottom:1px}
-.note-icon{display:grid;place-items:center;background:var(--lime);border-radius:50%;width:43px;height:43px}
+.hero-art>img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 49%;border-radius:34px}
+.seal{width:22%;position:absolute;top:1%;left:-9%;transform:rotate(-13deg);filter:drop-shadow(0 5px 9px #241b0a1a)}
 .connection,.branded,.price-offer{grid-template-columns:1.08fr .92fr;gap:8%}
 .connection{padding:0 0 clamp(76px,8vw,140px)}
 .how-visual,.scheme{margin:0;min-width:0}
@@ -69,7 +68,8 @@
 .law-note summary i:before,.law-note summary i:after{content:'';position:absolute;inset:8px 0;height:2px;background:currentColor;border-radius:2px}
 .law-note:not([open]) i:after{transform:rotate(90deg)}
 .showcase .law-note[open] summary{margin:0}
-.showcase .law-note p{font-size:15px;margin:0 0 17px}
+.showcase .law-note p{font-size:16px;margin:0 0 17px}
+.showcase .law-note .law-refs a:first-child{width:100%;font-size:1.14em;font-weight:600;color:var(--forest)}
 .showcase .law-refs{display:flex;gap:13px 22px;flex-wrap:wrap;padding:6px 0}
 #law{scroll-margin:45px}
 .inside,.launch,.launch-footer{background:var(--deep);color:var(--cream)}
@@ -113,6 +113,8 @@
 .showcase .price-features{margin:23px 0 0;padding:0;list-style:none}
 .showcase .price-features li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #abc699;padding:12px 0;letter-spacing:-.018em}
 .price-features b{font-weight:610}
+.showcase .trial-info{display:flex;align-items:flex-start;gap:8px;color:var(--forest);font-size:clamp(16px,1.25vw,19px);font-weight:550;line-height:1.4;margin:16px 0}
+.trial-info svg{flex:none}
 .showcase .plan-note{margin:14px 0 0;font-size:15px;color:#305343}
 .gear{padding:clamp(70px,8vw,130px) 0}
 .gear-heading{align-items:flex-end;justify-content:space-between;gap:24px}
@@ -176,17 +178,14 @@
 .intro-action h3{margin:0;font-size:21px}
 .intro-action>div{display:flex;flex-wrap:wrap;gap:16px 24px;font-size:15px}
 
-@media(min-width:1650px){.hero-art>img{aspect-ratio:1.08}}
 @media(max-width:1110px){
  .hero{grid-template-columns:1.15fr .85fr;gap:3%}
  .hero h1{font-size:6.42vw}
- .hero-art>img{aspect-ratio:.86}
  .connection,.branded{gap:5%}
  .welcome-page .wrap{width:91%}
  .showcase .action{padding:14px 21px;gap:15px;font-size:16px}
  .gear-buy button.action{font-size:14px;min-height:43px;padding:9px 17px}
  .hero-actions{gap:16px}.hero-price{font-size:15px}
- .wifi-note{padding:13px 15px;gap:10px}
  .intro{padding-top:12px}
  .gear-grid{gap:14px}
 }
@@ -195,10 +194,9 @@
  .signature{font-size:31px;gap:8px}
  .signature svg{width:39px;height:39px}
  .sign-in{font-size:14px;padding:9px 14px;gap:11px}
- .showcase .law-anchor{font-size:13px;gap:6px}
+ .showcase .law-anchor{font-size:21px;gap:8px}
  .showcase h2{font-size:38px}
  .hero-actions{align-items:flex-start;flex-direction:column;gap:11px}
- .hero-art>img{aspect-ratio:.78}
  .hero-price{padding-left:12px}
  .hero-copy p{font-size:17px}
  .showcase .overline{margin-bottom:15px}
@@ -230,17 +228,14 @@
  .hero,.connection,.inside-heading,.demo-section,.policies,.branded,.price-offer,.gear-grid,.intro-welcome,.intro-grid{grid-template-columns:minmax(0,1fr);gap:30px}
  .hero{padding:33px 0 68px;gap:35px}
  .hero-copy{padding:0}
- .showcase .law-anchor{font-size:clamp(11px,3.2vw,14px);gap:6px;margin-bottom:24px}
- .law-anchor svg{width:17px;flex-shrink:0}
+ .showcase .law-anchor{font-size:clamp(18px,5.6vw,24px);gap:8px;margin-bottom:23px}
  .hero h1{font-size:clamp(39px,11.23vw,72px);line-height:1.05}
  .hero-copy p{margin:17px 0 23px;max-width:520px}
  .hero-actions{align-items:center;flex-direction:row;gap:14px 17px}
  .showcase .action{min-height:52px;padding:12px 20px}
  .hero-price{padding:0;font-size:14px}
- .hero-art>img{aspect-ratio:1.2;border-radius:21px}
- .seal{width:22%;left:4%;top:5%}
- .wifi-note{gap:8px;padding:9px 16px 9px 10px;font-size:12px;border-radius:15px}
- .wifi-note b{font-size:15px}.note-icon{width:33px;height:33px}.note-icon svg{width:18px}
+ .hero-art>img{border-radius:21px}
+ .seal{width:19%;left:4%;top:3%}
  .showcase h2{font-size:clamp(34px,8.35vw,49px)}
  .connection{padding:0 0 65px;gap:28px}
  .how-visual{order:2;margin:0}
@@ -294,7 +289,7 @@
 @media(max-width:370px){
  .welcome-page .wrap{width:calc(100% - 32px)}
  .hero-actions .action{width:100%}
- .hero-actions{justify-content:center}
+ .hero-actions{justify-content:center}.hero-price strong{display:inline}.hero-price strong:after{content:" · "}
  .showcase dialog h2{font-size:25px}.welcome-page dialog{padding:27px 17px}
  .intro .price-block{padding:18px}
  .intro .big-price{font-size:33px}

@@ -47,9 +47,13 @@ def accept_invites(user,number):
         invite.save(update_fields=['accepted'])
     return org
 
+@transaction.atomic
 def create_company(user):
-    plan=Plan.objects.filter(archived=False,promo=False,monthly=0).first()
-    org=Company.objects.create(owner=user,title='Моя компания',plan=plan)
+    from .billing import TRIAL_DAYS
+    today=timezone.localdate()
+    plan=Plan.objects.get(trial=True)
+    org=Company.objects.create(owner=user,title='Моя компания',plan=plan,period=today,
+        until=today+timedelta(days=TRIAL_DAYS-1),renew=False)
     org.admins.add(user)
     return org
 
