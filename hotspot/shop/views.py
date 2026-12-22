@@ -36,7 +36,6 @@ def catalog(request, supported=False):
     return render(request,'shop/catalog.html',dict(supported=supported,products=items,cart=cart))
 
 
-@login_required
 def photo(request,pk):
     qs = Product.objects.all()
     if not request.user.is_superuser:

@@ -7,12 +7,13 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.core.validators import validate_email
 from django.db import transaction, IntegrityError
+from django.db.models import Exists, OuterRef
 from django.shortcuts import render,redirect,get_object_or_404
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.conf import settings
-from .models import Company,Account,Invitation,Plan,User,Acceptance,Site,Challenge
+from .models import Company,Account,Invitation,Plan,User,Acceptance,Site,Challenge,Network
 from .access import phone,confirm,request_code,current_policy
 
 def company_for(user):
@@ -25,12 +26,14 @@ class CurrentCompany:
         if request.path.startswith('/desk/') and request.user.is_authenticated:
             u=request.user
             cid=request.session.get('company')
-            org=u.companies.filter(pk=cid).first() if cid else None
+            companies=u.companies.annotate(has_networks=Exists(Network.objects.filter(company_id=OuterRef('pk'))))
+            org=companies.filter(pk=cid).first() if cid else None
             if not org and not (u.is_superuser and request.session.get('system_view')):
-                org=u.companies.order_by('pk').first()
+                org=companies.order_by('pk').first()
             from .shop.access import manager
             request.order_manager=manager(u)
             request.company=org
+            request.starting=org is not None and not org.has_networks
             u.company_id=org.pk if org else None
         return self.get_response(request)
 
@@ -56,13 +59,17 @@ def enter(request,user,org):
     from .shop.access import accept_manager,manager
     accepted=accept_manager(user)
     target=request.session.pop('order_next','')
+    product=request.session.pop('return_product',None)
     if target and manager(user):return redirect(target)
     if accepted or (manager(user) and not user.is_superuser and not user.companies.exists()):return redirect('/desk/fulfillment/')
+    if product and user.companies.exists():return redirect('/desk/store/?product='+str(product))
     return redirect('/desk/')
 
 @never_cache
 @sensitive_post_parameters('otp','phone')
 def signin(request):
+    from .marketing import remember_product
+    remember_product(request)
     p=request.POST
     target=request.GET.get('next','')
     if re.fullmatch(r'/desk/fulfillment/(?:[?]open=[1-9][0-9]{0,13}|settings/|team/)?',target):request.session['order_next']=target

@@ -87,6 +87,7 @@ class TestDesk(TestCase):
             self.client.post('/register/',payload)
         with patch('hotspot.desk.confirm',return_value=True):
             self.assertRedirects(self.client.post('/register/',dict(otp='000000',password=secrets.token_urlsafe(24))),'/desk/')
+        self.assertTemplateUsed(self.client.get('/desk/'),'start.html')
         self.new.refresh_from_db()
         self.assertIsNone(self.new.owner)
         claim(User.objects.get(username='+70000000009'),'once')

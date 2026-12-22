@@ -82,6 +82,7 @@ if($('#cart-data')){
  $('[data-cart=clear]').onclick=()=>update('clear');
  render(initial);
  if(params.has('cart'))show('basket');
+ else if(/^[0-9]{1,12}$/.test(params.get('product')))show('item-'+params.get('product'));
 }
 const form=$('#checkout');
 if(form){

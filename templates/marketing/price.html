@@ -1,0 +1,16 @@
+{% load money %}
+{% if subscription %}
+<div class="price-lead">
+<div><span class="overline">Тариф «{{subscription.title}}»</span><div class="big-price">от {{subscription.monthly|rub}} <span>в месяц</span></div></div>
+<ul class="price-features">
+<li>Гостевые сети <b>{{subscription.hotspots}}</b></li>
+<li>Защищённые сети <b>{{subscription.protected}}</b></li>
+<li>Точки в компании <b>до {{subscription.point_limit}}</b></li>
+{% if subscription.mesh %}<li>Расширение сети <b>Mesh</b></li>{% endif %}
+</ul>
+</div>
+{% endif %}
+{% for plan in plans %}
+{% if not plan.monthly %}<p class="plan-note">Для начала доступен бесплатный тариф «{{plan.title}}».</p>
+{% elif plan.pk != subscription.pk %}<p class="plan-note">«{{plan.title}}» · {{plan.monthly|rub}} в месяц · до {{plan.point_limit}} точек</p>{% endif %}
+{% empty %}<p class="plan-note">Уточняем условия подключения.</p>{% endfor %}

@@ -2,7 +2,7 @@
 {% block shop %}
 <div class="sh-head">
 {% if supported %}<div><a class="sh-back" href="/desk/networks/" data-back>← К сетям</a><h1>Поддерживаемые устройства</h1></div>
-{% else %}<h1>Устройства</h1>
+{% else %}<h1>Магазин</h1>
 {% if cart %}<button class="cartbtn" data-open="basket"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6M10 20h.1M18 20h.1"/></svg>Корзина <span id="cart-count">{{cart.count}}</span></button>
 {% else %}<span>Выберите компанию в профиле для заказа</span>{% endif %}{% endif %}
 </div>

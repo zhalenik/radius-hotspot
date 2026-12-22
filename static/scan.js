@@ -73,6 +73,15 @@ if(choice)(choice.onchange=()=>{
  host.hidden=choice.value!=='private';
  field.hidden=host.hidden;field.querySelector('input').required=!field.hidden;
 })();
+const newNetwork=document.querySelector('#newnet[data-create="hotspot"]');
+if(newNetwork){
+ choice.value='hotspot';
+ choice.onchange();
+ const url=new URL(location.href);
+ url.searchParams.delete('create');
+ history.replaceState(history.state,'',url);
+ newNetwork.showModal();
+}
 function openSetup(){
  if(extend&&location.hash==='#extend'){
   if(!extend.open)extend.showModal();

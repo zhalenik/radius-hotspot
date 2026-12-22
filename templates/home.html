@@ -35,7 +35,7 @@
   </div>
 </section>
 {% empty %}
-  <p>Чтобы добавить первую точку, <a href="/desk/networks/">создайте гостевую сеть</a>.</p>
+  <p>{% if request.company %}Для статистики по клиентам и сессиям <a href="/desk/networks/?create=hotspot">создайте гостевую сеть</a>.{% else %}Гостевых сетей пока нет.{% endif %}</p>
 {% endfor %}
 </div>
 <script src="/static/overview.js?v={{ASSET_VERSION}}" defer></script>{% endblock %}

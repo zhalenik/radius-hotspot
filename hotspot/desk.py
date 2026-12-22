@@ -37,11 +37,13 @@ def claim(user,text):
 @login_required
 def home(request):
     if request.order_manager and not request.company and not request.user.is_superuser:return redirect('/desk/fulfillment/')
-    points=sites(request.user).select_related('network')
-    from .dashboard import overview
-    info=overview(request,points)
     if request.method=='POST':raise PermissionDenied
-    return render(request,'home.html',info)
+    if request.starting:
+        from .marketing import start_context
+        return render(request,'start.html',start_context(request))
+    from .dashboard import overview
+    points=sites(request.user).select_related('network')
+    return render(request,'home.html',overview(request,points))
 
 @login_required
 @require_POST
@@ -62,6 +64,8 @@ def captcha(token):
 
 @never_cache
 def register(request):
+    from .marketing import remember_product
+    remember_product(request)
     policy=current_policy()
     ready=bool(cfg.CAPTCHA and cfg.CAPTCHA_SECRET and cfg.SMS and policy)
     pending=request.session.get('owner_signup')

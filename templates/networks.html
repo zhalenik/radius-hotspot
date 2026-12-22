@@ -7,12 +7,12 @@
 <li>Подключите интернет к порту 1. Первое устройство станет маршрутизатором.</li>
 <li>Чтобы расширить покрытие, откройте эту же сеть и в разделе «Точки доступа» нажмите «Добавить +».</li></ol></details>
 <div class="cards">{% for n in networks %}<a class="panel tile" href="/desk/networks/{{n.key}}/"><div class="headline"><span class="badge">{{n.get_mode_display}}</span><b>↗</b></div><h2>{{n.label}}</h2><p>SSID · {{n.ssid}}</p><small>{{n.company.title}} · Устройств {{n.devices.count}}</small>{% if n.syncing %}<b>{% if n.removing %}Удаляется…{% else %}Применяем настройки…{% endif %}</b>{% elif n.failed %}<b>Нужно повторить настройку</b>{% elif n.host_id %}<span>{{n.host.label|default:n.host.nas}}{% if n.host.label and n.host.label != n.host.nas %} <small>· {{n.host.nas}}</small>{% endif %} · {% if n.host.online and n.on_air %}В сети{% else %}Нет связи{% endif %}</span>{% endif %}</a>{% empty %}<section class="panel"><h2>Добавьте сеть</h2><p>Создайте гостевую сеть с порталом или обычную сеть с паролем, затем добавьте маршрутизатор.</p></section>{% endfor %}</div>
-<dialog id="newnet"><button type="button" class="close" aria-label="Закрыть">×</button><h2>Новая сеть</h2><form class="stack" method="post">{% csrf_token %}
-<label>Имя Wi-Fi<input name="ssid" required maxlength="32"></label><label>Название в кабинете<input name="label" maxlength="80" placeholder="По умолчанию — имя Wi-Fi"></label>
+{% if request.company %}<dialog id="newnet" aria-labelledby="newnet-title"{% if request.method == 'GET' and request.GET.create == 'hotspot' %} data-create="hotspot"{% endif %}><button type="button" class="close" aria-label="Закрыть">×</button><h2 id="newnet-title">Новая сеть</h2><form class="stack" method="post">{% csrf_token %}
+<label>Имя Wi-Fi<input name="ssid" required maxlength="32" autofocus></label><label>Название в кабинете<input name="label" maxlength="80" placeholder="По умолчанию — имя Wi-Fi"></label>
 <label>Тип сети<select name="mode"><option value="hotspot">Гостевая с авторизацией</option><option value="private">Защищённая паролем</option></select></label>
 <label id="wifi-pass" hidden>Пароль Wi-Fi<input name="passphrase" type="password" minlength="8" maxlength="63" autocomplete="new-password"></label>
 <div id="wifi-host" hidden>{% include 'radiochoice.html' %}</div>
-<button>Создать сеть</button></form></dialog>
+<button>Создать сеть</button></form></dialog>{% endif %}
 {% else %}<a href="/desk/networks/" class="crumb">← Сети</a><div class="headline"><h1>{{net.label}}</h1><span class="badge">{{net.get_mode_display}}</span></div>
 {% include 'nettabs.html' %}
 {% if net.syncing %}<p role="status">{% if net.removing %}Удаляем сеть с маршрутизатора…{% else %}Настраиваем Wi-Fi. Обычно это занимает несколько минут.{% endif %}</p>

@@ -1,13 +1,18 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/static/mark.svg?v={{ASSET_VERSION}}"><title>{% if staff %}Эфир · Заказы{% else %}Эфир · Управление Wi-Fi{% endif %}</title><link rel="stylesheet" href="/static/desk.css?v={{ASSET_VERSION}}"><link rel="stylesheet" href="/static/console.css?v={{ASSET_VERSION}}"><script src="/static/console.js?v={{ASSET_VERSION}}" defer></script><link rel="stylesheet" href="/static/business.css?v={{ASSET_VERSION}}">{% block extra_head %}{% endblock %}</head>
-<body {% if user.is_authenticated %}class="console"{% endif %}><header class="rail"><a class="word" href="/desk/">{% include 'wordmark.html' %}</a>
-{% if user.is_authenticated %}<button class="menu" type="button" aria-expanded="false">Меню ☰</button><nav>{% if request.company or user.is_superuser or not request.order_manager %}<a href="/desk/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v10H3z M14 3h7v5h-7z M3 17h7v4H3z M14 12h7v9h-7z"/></svg>Обзор</a>
+<body {% if user.is_authenticated %}class="console"{% endif %}><header class="rail"><a class="word" href="{% if user.is_authenticated %}/desk/{% else %}/{% endif %}">{% include 'wordmark.html' %}</a>
+{% if user.is_authenticated %}<button class="menu" type="button" aria-expanded="false">Меню ☰</button><nav>{% if request.company or user.is_superuser or not request.order_manager %}
+{% if request.starting %}
+<a href="/desk/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5L16 8z"/></svg>Как начать</a>
+{% else %}
+<a href="/desk/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v10H3z M14 3h7v5h-7z M3 17h7v4H3z M14 12h7v9h-7z"/></svg>Обзор</a>
 <a href="/desk/sessions/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9Q6 3 3 8M3 3v5h5 M12 7v5l4 2"/></svg>Сессии</a>
 <a href="/desk/clients/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2a6 6 0 0 1 12 0v2 M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M17 4q6 4 0 7 M18 14q4 1 4 6"/></svg>Клиенты</a>
 <a href="/desk/networks/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-7 14 0M8 16q4-4 8 0M11 20h2"/></svg>Сети</a>
 <a href="/desk/billing/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2z M2 10h20 M6 15h4"/></svg>Подписка</a>
-<a href="/desk/store/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14h18v6H3z M6 14V5 M18 14V5 M7 17h1 M10 17h1 M13 17h1"/></svg>Устройства</a>
+{% endif %}
+<a href="/desk/store/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10 M3 7l2-4h14l2 4v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V7z M9 20v-5h6v5"/></svg>Магазин</a>
 <a href="/desk/orders/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7 5l9 5"/></svg>Мои заказы</a>{% endif %}
-{% if request.order_manager %}<small>Магазин</small><a href="/desk/fulfillment/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h4"/></svg>Заказы</a>{% endif %}
+{% if request.order_manager %}<small>{% if request.company or user.is_superuser %}Управление{% else %}Магазин{% endif %}</small><a href="/desk/fulfillment/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h4"/></svg>Заказы</a>{% endif %}
 {% if user.is_superuser %}<a href="/system/hotspot/product/">Товары ↗</a><small>Сервис</small><a href="/desk/factory/">Создать точку</a><a href="/system/">Системная панель ↗</a>{% endif %}</nav>{% endif %}</header>
 <main>{% if user.is_authenticated %}<div class="accountbar"><span>{% if request.order_manager and not request.company and not user.is_superuser %}Менеджер заказов{% else %}{{request.company.title|default:'Все компании'}}{% endif %}</span>
 <details class="account"><summary><i>{{user.first_name|default:"А"|slice:":1"|upper}}</i>{{user.first_name|default:"Профиль"|truncatechars:23}} <b>⌄</b></summary>

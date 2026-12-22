@@ -47,10 +47,13 @@ def art(request,key):
     if not site.image:raise Http404()
     return HttpResponse(bytes(site.image),content_type='image/webp')
 
+@never_cache
 def landing(request):
     if internal(request):
         return redirect('http://'+get_object_or_404(Site,tunnel=request.headers.get('X-Efir-Peer'),role='gateway').gateway+'/login')
-    return redirect('/desk/')
+    if request.user.is_authenticated:return redirect('/desk/')
+    from .marketing import landing_page
+    return landing_page(request)
 
 @csrf_exempt
 @require_POST

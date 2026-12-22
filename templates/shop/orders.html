@@ -1,6 +1,6 @@
 {% extends "shop/base.html" %}{% load shop %}{% block shop %}
 <div class="sh-head"><h1>{% if staff %}Заказы{% else %}Мои заказы{% endif %}</h1>
-{% if not staff %}<a class="btn light" href="/desk/store/">Устройства ↗</a>{% endif %}</div>
+{% if not staff %}<a class="btn light" href="/desk/store/">Магазин ↗</a>{% endif %}</div>
 {% if staff or page or stage or number %}
 <form class="sh-filters" method="get"><label>Статус<select name="stage"><option value="">Все заказы</option>
 {% for code,name in stages %}<option value="{{code}}"{% if stage == code %} selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
@@ -17,7 +17,7 @@
 {% if o.simulated %}<span class="sh-model">Пробная оплата</span>{% endif %}
 </button>
 {% empty %}<section class="panel"><h2>{% if stage or number %}Заказы не найдены{% else %}Заказов пока нет{% endif %}</h2>
-{% if not staff %}<a href="/desk/store/">Выбрать устройство →</a>{% endif %}</section>{% endfor %}
+{% if not staff %}<a href="/desk/store/">Перейти в магазин →</a>{% endif %}</section>{% endfor %}
 </div>
 {% if page.has_other_pages %}<div class="sh-row">{% if page.has_previous %}<a href="?number={{number|urlencode}}&amp;stage={{stage|urlencode}}&amp;page={{page.previous_page_number}}">← Назад</a>{% endif %}
 {{page.number}} из {{page.paginator.num_pages}}
